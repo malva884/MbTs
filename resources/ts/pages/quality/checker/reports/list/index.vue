@@ -42,6 +42,13 @@ const refForm = ref<VForm>()
 const nonConformitaVisibile = ref(false)
 const NonConformeItem = ref<Conformita>({})
 const olError = ref('')
+const scanDialog = ref(false)
+const scanCode = ref('')
+const scanLoading = ref(false)
+const scanError = ref('')
+const scanInfo = ref('')
+const scanList = ref<{ lotto: string; km: number | null }[]>([])
+const scanReport = ref<{ ol: string | null; num_fo: number | null; stage: string | null } | null>(null)
 
 const defaultItem = ref<ReprotChecker>({
   id: null,
@@ -306,7 +313,7 @@ const save = async () => {
     }
     else {
       editDialog.value = false
-      message.value = 'Messaggi.Errore-Salavataggio'
+      message.value = retuenData?.message || 'Messaggi.Errore-Salavataggio'
       color.value = 'error'
       isSnackbarScrollReverseVisible.value = true
     }
@@ -359,6 +366,102 @@ const getMateriale = async (ol: string) => {
   }else{
     olError.value = 'Ol Non valido!'
   }
+}
+
+const openScan = () => {
+  scanCode.value = ''
+  scanError.value = ''
+  scanInfo.value = ''
+  scanList.value = []
+  scanReport.value = null
+  scanDialog.value = true
+}
+
+const scanLookup = async () => {
+  const code = scanCode.value?.trim()
+  if (!code || scanLoading.value)
+    return
+
+  scanLoading.value = true
+  scanError.value = ''
+  scanInfo.value = ''
+
+  try {
+    const r = await $api(`/gp/bobina/${encodeURIComponent(code)}`)
+
+    if (r?.found) {
+      if (scanList.value.some(b => b.lotto === r.lotto)) {
+        scanError.value = t('Messaggi.Bobina-Gia-Scansionata')
+      }
+      else if (scanReport.value && scanReport.value.ol !== r.ol) {
+        scanError.value = t('Messaggi.Bobina-Ol-Diverso')
+      }
+      else if (r?.esaurita) {
+        scanError.value = t('Messaggi.Bobina-Completamente-Provata', { provate: r.fo_provate, fibre: r.num_fo })
+      }
+      else {
+        if (!scanReport.value) {
+          let iniziali = null
+
+          if (r.prodotto) {
+            iniziali = r.prodotto.substr(0, 2)
+            if (iniziali === 'BU')
+              iniziali = 'BUF'
+            if (iniziali === 'CO')
+              iniziali = 'COL'
+          }
+
+          scanReport.value = { ol: r.ol, num_fo: r.num_fo, stage: iniziali }
+        }
+
+        scanList.value.push({ lotto: r.lotto, km: r.km })
+
+        // bobina gia' provata parzialmente: consentita ma segnalata
+        if (r?.duplicate && r.fo_provate)
+          scanInfo.value = t('Messaggi.Bobina-Parzialmente-Provata', { provate: r.fo_provate, fibre: r.num_fo ?? '?' })
+      }
+    }
+    else {
+      if (r?.duplicate)
+        scanError.value = t('Messaggi.Bobina-Gia-Registrata')
+      else if (r?.invalid)
+        scanError.value = t('Messaggi.Bobina-Non-Valida')
+      else
+        scanError.value = t('Messaggi.Batch-Non-Trovato')
+    }
+
+    scanCode.value = ''
+  }
+  catch (e) {
+    scanError.value = t('Messaggi.Batch-Non-Trovato')
+    scanCode.value = ''
+  }
+
+  scanLoading.value = false
+}
+
+const removeScanItem = (index: number) => {
+  scanList.value.splice(index, 1)
+  if (!scanList.value.length)
+    scanReport.value = null
+}
+
+const confirmScan = () => {
+  if (!scanList.value.length || !scanReport.value)
+    return
+
+  scanDialog.value = false
+  new_defaultItem()
+  editedIndex.value = -1
+  editedItem.value = { ...defaultItem.value }
+  editedItem.value.ol = scanReport.value.ol
+
+  if (scanReport.value.num_fo)
+    editedItem.value.num_fo = scanReport.value.num_fo
+
+  editedItem.value.stage = scanReport.value.stage
+  editedItem.value.coils = scanList.value.map(b => ({ coil: '', coil_t: b.lotto, fo_try: null, km: b.km }))
+  editDialog.value = true
 }
 
 const openConformita = async (item: ReprotChecker) => {
@@ -429,11 +532,20 @@ onMounted(() => {
 <template>
   <VRow>
     <VCol cols="10">
-      <VCard
-        title="Filters"
-        class="mb-10"
-      >
-        <VCardText>
+      <!-- 👉 Card Filtri -->
+      <VCard class="mb-6">
+        <VCardItem class="pb-3 border-b">
+          <div>
+            <VCardTitle class="text-h6 font-weight-bold">
+              {{ $t('Label.Filtri') }}
+            </VCardTitle>
+            <VCardSubtitle class="text-caption">
+              {{ $t('Label.Filtra-Rapportini') }}
+            </VCardSubtitle>
+          </div>
+        </VCardItem>
+
+        <VCardText class="pt-5">
           <VRow>
             <!-- 👉 Select Status -->
             <VCol
@@ -486,46 +598,67 @@ onMounted(() => {
         </VCardText>
       </VCard>
 
-      <VCard :title="$t('Label.Lista-Checker-Rapportini')">
-        <VCardText class="d-flex flex-wrap py-4 gap-4">
-          <VSnackbar
-            v-model="isSnackbarScrollReverseVisible"
-            transition="scroll-y-reverse-transition"
-            location="top central"
-            :color="color"
-          >
-            {{ $t(message) }}
-          </VSnackbar>
-          <div class="app-user-search-filter d-flex align-center flex-wrap gap-4">
-            <!-- 👉 Add user button -->
-            <VBtn
-              v-if="can(DefineAbilities.qt_checker_reprot_create.action, DefineAbilities.qt_checker_reprot_create.subject)"
-              prepend-icon="tabler-plus"
-              @click="newItem"
-            >
-              {{ $t('Label.Nuova Riga') }}
-            </VBtn>
+      <!-- 👉 Card Risultati -->
+      <VCard>
+        <VCardItem class="pb-2">
+          <div class="d-flex align-center justify-space-between flex-wrap gap-4">
+            <div>
+              <VCardTitle class="text-h6">
+                {{ $t('Label.Lista-Checker-Rapportini') }}
+              </VCardTitle>
+              <VCardSubtitle
+                v-if="totalItems > 0"
+                class="text-caption text-success font-weight-medium"
+              >
+                {{ $t('Label.Trovati-Record', { count: totalItems }) }}
+              </VCardSubtitle>
+            </div>
+
+            <div class="d-flex align-center gap-2">
+              <!-- 👉 Export button -->
+              <VBtn
+                variant="tonal"
+                color="success"
+                prepend-icon="tabler-file-spreadsheet"
+                target="_blank"
+                rel="noopener noreferrer"
+                :href="`/api/export/checker_report/excel?checker=${selectedChecker}&ol=${olFilter}&periodo=${dataFilter}&lavorazione=5420`"
+              >
+                {{ $t('Label.Esporta') }}
+              </VBtn>
+
+              <!-- 👉 Scan button -->
+              <VBtn
+                v-if="can(DefineAbilities.qt_checker_reprot_create.action, DefineAbilities.qt_checker_reprot_create.subject)"
+                color="secondary"
+                variant="tonal"
+                prepend-icon="tabler-barcode"
+                @click="openScan"
+              >
+                {{ $t('Label.Scansione-Bobina') }}
+              </VBtn>
+
+              <!-- 👉 Add button -->
+              <VBtn
+                v-if="can(DefineAbilities.qt_checker_reprot_create.action, DefineAbilities.qt_checker_reprot_create.subject)"
+                prepend-icon="tabler-plus"
+                @click="newItem"
+              >
+                {{ $t('Label.Nuova Riga') }}
+              </VBtn>
+            </div>
           </div>
-        </VCardText>
+        </VCardItem>
 
-        <VCardText class="d-flex flex-wrap py-4 gap-4">
-          <div class="me-3 d-flex gap-3" />
-          <VSpacer />
+        <VSnackbar
+          v-model="isSnackbarScrollReverseVisible"
+          transition="scroll-y-reverse-transition"
+          location="top central"
+          :color="color"
+        >
+          {{ $t(message) }}
+        </VSnackbar>
 
-          <div class="app-user-search-filter d-flex align-center flex-wrap gap-4">
-            <!-- 👉 Export button -->
-
-            <VBtn
-              variant="tonal"
-              color="secondary"
-              prepend-icon="tabler-screen-share"
-              target="_blank"
-              :href="`/api/export/checker_report/excel?checker=${selectedChecker}&ol=${olFilter}&periodo=${dataFilter}&lavorazione=5420`"
-            >
-              Export
-            </VBtn>
-          </div>
-        </VCardText>
         <!-- 👉 Datatable  -->
         <VDataTableServer
           v-model:items-per-page="itemsPerPage"
@@ -617,113 +750,222 @@ onMounted(() => {
     max-width="900px"
   >
     <VCard>
-      <VCardTitle>
-        <span class="headline">{{ editedItem.id ? $t('Label.Modifica') : $t('Label.Nuovo') }} {{ $t('Label.Rapportino') }}</span>
-      </VCardTitle>
+      <VCardItem class="pb-2">
+        <div class="d-flex align-center gap-2">
+          <VIcon
+            :icon="editedItem.id ? 'tabler-pencil' : 'tabler-plus'"
+            size="26"
+            color="primary"
+          />
+          <div>
+            <VCardTitle class="text-h6">
+              {{ editedItem.id ? $t('Label.Modifica') : $t('Label.Nuovo') }} {{ $t('Label.Rapportino') }}
+            </VCardTitle>
+            <VCardSubtitle class="text-caption">
+              {{ $t('Label.Compila-Rapportino') }}
+            </VCardSubtitle>
+          </div>
+        </div>
+      </VCardItem>
 
-      <VCardText>
-        <VContainer>
-          <VForm
-            ref="refForm"
-            v-model="isFormValid"
-          >
-            <VRow>
-              <!-- ol -->
-              <VCol
-                cols="12"
-                sm="6"
-                md="4"
-              >
-                <AppTextField
-                  v-model="editedItem.ol"
-                  :rules="[requiredValidator]"
-                  :maxlength="8"
-                  :counter="8"
-                  :label=" $t('Label.Ol')"
-                  :error-messages="olError"
-                  required
-                  @focusout="getMateriale(editedItem.ol)"
-                />
-              </VCol>
+      <VCardText class="pt-3">
+        <VForm
+          ref="refForm"
+          v-model="isFormValid"
+        >
+          <VRow>
+            <!-- ol -->
+            <VCol
+              cols="12"
+              sm="6"
+              md="4"
+            >
+              <AppTextField
+                v-model="editedItem.ol"
+                :rules="[requiredValidator]"
+                :maxlength="8"
+                :counter="8"
+                :label=" $t('Label.Ol')"
+                :error-messages="olError"
+                density="compact"
+                required
+                @focusout="getMateriale(editedItem.ol)"
+              />
+            </VCol>
 
-              <!-- num fo -->
-              <VCol
-                cols="12"
-                sm="6"
-                md="3"
-              >
-                <AppTextField
-                  v-model="editedItem.num_fo"
-                  :rules="[requiredValidator]"
-                  :label="$t('Label.Numero Fibre')"
-                  type="number"
-                />
-              </VCol>
+            <!-- num fo -->
+            <VCol
+              cols="6"
+              md="3"
+            >
+              <AppTextField
+                v-model="editedItem.num_fo"
+                :rules="[requiredValidator]"
+                :label="$t('Label.Numero Fibre')"
+                type="number"
+                density="compact"
+              />
+            </VCol>
 
-              <!-- stage -->
-              <VCol
-                cols="12"
-                sm="6"
-                md="4"
-              >
-                <AppSelect
-                  v-model="editedItem.stage"
-                  :rules="[requiredValidator]"
-                  :items="selectedOptions"
-                  item-title="text"
-                  item-value="value"
-                  :label="$t('Label.Stage')"
-                />
-              </VCol>
+            <!-- stage -->
+            <VCol
+              cols="6"
+              md="5"
+            >
+              <AppSelect
+                v-model="editedItem.stage"
+                :rules="[requiredValidator]"
+                :items="selectedOptions"
+                item-title="text"
+                item-value="value"
+                :label="$t('Label.Stage')"
+                density="compact"
+              />
+            </VCol>
 
-              <VCol
-                cols="12"
-                md="11"
-              >
-                <InvoiceEditable
-                  :data="editedItem"
-                  :tipo="5420"
-                  @push="addProduct"
-                  @remove="removeProduct"
-                />
-              </VCol>
+            <VCol cols="12">
+              <InvoiceEditable
+                :data="editedItem"
+                :tipo="5420"
+                @push="addProduct"
+                @remove="removeProduct"
+              />
+            </VCol>
 
-              <VDivider />
-
-              <VCardText class="mx-sm-4">
-                <p class="font-weight-medium text-sm text-high-emphasis mb-2">
-                  {{ $t('Label.Note') }}
-                </p>
-                <AppTextarea
-                  v-model="editedItem.note"
-                  placeholder="Write note here..."
-                  :rows="2"
-                />
-              </VCardText>
-            </VRow>
-          </VForm>
-        </VContainer>
+            <VCol cols="12">
+              <AppTextarea
+                v-model="editedItem.note"
+                :label="$t('Label.Note')"
+                placeholder="Write note here..."
+                :rows="2"
+                density="compact"
+              />
+            </VCol>
+          </VRow>
+        </VForm>
       </VCardText>
 
-      <VCardActions>
+      <VCardActions class="px-6 pb-4">
         <VSpacer />
 
         <VBtn
-          type="reset"
-          color="error"
-          variant="outlined"
+          variant="tonal"
+          color="secondary"
           @click="close"
         >
-          Cancel
+          {{ $t('Label.Annulla') }}
         </VBtn>
 
         <VBtn
           type="submit"
-          color="success"
+          color="primary"
           variant="elevated"
           @click="save"
         >
-          Save
+          {{ $t('Label.Salva') }}
+        </VBtn>
+      </VCardActions>
+    </VCard>
+  </VDialog>
+
+  <!-- 👉 Scan Bobina Dialog  -->
+  <VDialog
+    v-model="scanDialog"
+    max-width="480px"
+    persistent
+  >
+    <VCard>
+      <VCardItem class="pb-2">
+        <div class="d-flex align-center gap-2">
+          <VIcon
+            icon="tabler-barcode"
+            size="26"
+            color="primary"
+          />
+          <div>
+            <VCardTitle class="text-h6">
+              {{ $t('Label.Scansione-Bobina') }}
+            </VCardTitle>
+            <VCardSubtitle class="text-caption">
+              {{ $t('Label.Spara-Barcode-Bobina') }}
+            </VCardSubtitle>
+          </div>
+        </div>
+      </VCardItem>
+
+      <VCardText class="pt-3">
+        <AppTextField
+          v-model="scanCode"
+          :label="`${$t('Table.Batch')} / ${$t('Table.Numero-Bobina')}`"
+          prepend-inner-icon="tabler-barcode"
+          autofocus
+          :loading="scanLoading"
+          :error-messages="scanError"
+          @keyup.enter="scanLookup"
+        />
+
+        <div
+          v-if="scanInfo"
+          class="d-flex align-center gap-1 mt-1 text-caption text-warning"
+        >
+          <VIcon
+            icon="tabler-alert-triangle"
+            size="16"
+          />
+          <span>{{ scanInfo }}</span>
+        </div>
+
+        <div
+          v-if="scanList.length"
+          class="mt-2"
+        >
+          <div class="d-flex align-center justify-space-between mb-2">
+            <span class="text-caption font-weight-medium text-medium-emphasis">
+              {{ $t('Label.Bobine-Scansionate') }}
+            </span>
+            <VChip
+              size="x-small"
+              color="primary"
+              variant="tonal"
+            >
+              {{ scanList.length }}
+            </VChip>
+          </div>
+
+          <div class="d-flex align-center gap-2 flex-wrap">
+            <VChip
+              v-for="(b, i) in scanList"
+              :key="b.lotto"
+              size="small"
+              color="success"
+              variant="tonal"
+              closable
+              @click:close="removeScanItem(i)"
+            >
+              {{ b.lotto }}
+            </VChip>
+          </div>
+        </div>
+      </VCardText>
+
+      <VCardActions class="px-6 pb-4">
+        <VSpacer />
+
+        <VBtn
+          variant="tonal"
+          color="secondary"
+          @click="scanDialog = false"
+        >
+          {{ $t('Label.Annulla') }}
+        </VBtn>
+
+        <VBtn
+          color="primary"
+          variant="elevated"
+          :disabled="!scanList.length"
+          @click="confirmScan"
+        >
+          {{ $t('Label.Apri-Rapportino') }} ({{ scanList.length }})
         </VBtn>
       </VCardActions>
     </VCard>
@@ -735,30 +977,42 @@ onMounted(() => {
     max-width="500px"
   >
     <VCard>
-      <VCardTitle>
-        Sei sicuro di voler eliminare?
-      </VCardTitle>
+      <VCardItem class="pb-2">
+        <div class="d-flex align-center gap-2">
+          <VIcon
+            icon="tabler-trash"
+            size="26"
+            color="error"
+          />
+          <div>
+            <VCardTitle class="text-h6">
+              {{ $t('Label.Conferma-Eliminazione') }}
+            </VCardTitle>
+            <VCardSubtitle class="text-caption">
+              {{ $t('Label.Eliminazione-Definitiva') }}
+            </VCardSubtitle>
+          </div>
+        </div>
+      </VCardItem>
 
-      <VCardActions>
+      <VCardActions class="px-6 pb-4">
         <VSpacer />
+
+        <VBtn
+          variant="tonal"
+          color="secondary"
+          @click="closeDelete"
+        >
+          {{ $t('Label.Annulla') }}
+        </VBtn>
 
         <VBtn
           color="error"
-          variant="outlined"
-          @click="closeDelete"
-        >
-          Cancel
-        </VBtn>
-
-        <VBtn
-          color="success"
           variant="elevated"
           @click="deleteItemConfirm"
         >
-          OK
+          {{ $t('Label.Elimina') }}
         </VBtn>
-
-        <VSpacer />
       </VCardActions>
     </VCard>
   </VDialog>
@@ -773,7 +1027,7 @@ onMounted(() => {
       width="300"
     >
       <VCardText class="pt-3">
-        <span class="ml-4 mb-3">Please stand by</span>
+        <span class="ms-4 mb-3">Please stand by</span>
         <VProgressLinear
           :size="40"
           color="warning"

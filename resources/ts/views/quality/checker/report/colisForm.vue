@@ -3,6 +3,7 @@ import InvoiceProductEdit from './InvoiceProductEdit.vue'
 
 export interface editedItem {
   id: string
+  ol?: string
   coils: Coils[]
 }
 
@@ -29,7 +30,6 @@ const addItem = () => {
     coil_t: '',
     fo_try: null,
   })
-
 }
 
 // 👉 Remove Product edit section
@@ -39,34 +39,41 @@ const removeProduct = (id: number) => {
 </script>
 
 <template>
-  <VCard>
-    <VDivider />
-    <!-- 👉 Add purchased products -->
-    <VCardText class="add-products-form">
+  <VCard
+    flat
+    border
+  >
+    <VCardText class="pa-4">
+      <div class="d-flex align-center justify-space-between mb-3">
+        <span class="text-sm font-weight-medium">
+          {{ $t('Label.Bobine') }}
+        </span>
+        <VBtn
+          v-if="!props.data.id"
+          size="small"
+          variant="tonal"
+          color="primary"
+          prepend-icon="tabler-plus"
+          @click="addItem"
+        >
+          {{ $t('Label.Bobina') }}
+        </VBtn>
+      </div>
 
+      <!-- 👉 Add purchased products -->
       <div
         v-for="(col, index) in props.data.coils"
-        :key="col.coil"
-        class="my-1 ma-sm-1"
+        :key="index"
+        class="mb-2"
       >
         <InvoiceProductEdit
           :id="index"
           :tipo="props.tipo"
           :data="col"
+          :ol="props.data.ol"
           @remove-product="removeProduct"
         />
       </div>
-
-      <div class="mt-1 ma-sm-1" v-if="!props.data.id">
-        <VBtn @click="addItem">
-          <VIcon
-            size="20"
-            icon="tabler-plus"
-          />
-          {{$t('Label.Bobina')}}
-        </VBtn>
-      </div>
     </VCardText>
-
   </VCard>
 </template>

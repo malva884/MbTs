@@ -46,7 +46,99 @@ class GpController extends Controller
 
         return response()->json($result);
     }
-	
+
+    /**
+     * Lookup rapido per scansione barcode: dato il batch / numero bobbina
+     * (cdLotto in GP) restituisce ol, prodotto, numero fibre e chilometri.
+     * Usato dall'inserimento veloce nei rapportini checker.
+     */
+    public function bobina($batch)
+    {
+        // normalizza il codice sparato (es. "BATCH/12345" -> "12345")
+        $batch = trim((string) $batch);
+        if (str_contains($batch, '/')) {
+            $parts = array_values(array_filter(array_map('trim', explode('/', $batch))));
+            $batch = (string) end($parts);
+        }
+
+        $result = [
+            'found'       => false,
+            'duplicate'   => false,
+            'invalid'     => false,
+            'esaurita'    => false,
+            'fo_provate'  => null,
+            'num_reports' => 0,
+            'lotto'       => $batch,
+            'ol'          => null,
+            'prodotto'    => null,
+            'descrizione' => null,
+            'num_fo'      => null,
+            'km'          => null,
+            'um'          => null,
+        ];
+
+        // batch di test / fittizi: non accettati via scansione -> inserimento manuale
+        if (preg_match('/^PROVA/i', $batch) || preg_match('/^9+$/', $batch)) {
+            $result['invalid'] = true;
+
+            return response()->json($result);
+        }
+
+        // la bobbina puo' essere provata in piu' riprese (turni diversi):
+        // si arricchisce la risposta con le fibre gia' provate,
+        // il blocco scatta solo se la bobina risulta gia' esaurita
+        $stat = DB::table('qt_checker_reports')
+            ->where('coil', $batch)
+            ->selectRaw('COUNT(*) as num_reports, COALESCE(SUM(fo_try), 0) as fo_provate')
+            ->first();
+
+        if ($stat && $stat->num_reports > 0) {
+            $result['duplicate']   = true;
+            $result['fo_provate']  = (float) $stat->fo_provate;
+            $result['num_reports'] = (int) $stat->num_reports;
+        }
+
+        // Ricerca per lotto/bobbina nella produzione esportata:
+        // LottoOUT -> Ordine (OL) -> cdProdotto (MASTER) -> fibre (PRODOTTI)
+        $row = DB::connection('sqlsrv_gp')
+            ->table('AGG_EXP_PRODUZIONE_TMP as PRD')
+            ->join('AGG_MASTER_TMP as M', 'M.cdOrdine', '=', 'PRD.Ordine')
+            ->leftJoin('AGG_PRODOTTI_TMP as P', 'P.cdProdotto', '=', 'M.cdProdotto')
+            ->select(
+                'PRD.IDProduzione',
+                'PRD.Ordine',
+                'PRD.Risorsa',
+                'PRD.quantita',
+                'PRD.LottoOUT',
+                'M.cdProdotto',
+                'P.dsProdotto',
+                'P.Conversione'
+            )
+            ->where('PRD.LottoOUT', $batch)
+            ->orderBy('PRD.IDProduzione', 'desc')
+            ->first();
+
+        if (!empty($row)) {
+            $result['found']       = true;
+            $result['ol']          = str_pad(ltrim(trim((string) $row->Ordine), '0'), 8, '0', STR_PAD_LEFT);
+            $result['prodotto']    = $this->gpUtf8(trim((string) ($row->cdProdotto ?? '')));
+            $result['descrizione'] = $this->gpUtf8(trim((string) ($row->dsProdotto ?? '')));
+            $result['num_fo']      = is_numeric($row->Conversione) ? (int) floor((float) $row->Conversione) : null;
+            $result['km']          = is_numeric($row->quantita) ? round((float) $row->quantita, 3) : null;
+
+            // bobina gia' provata per intero in rapportini precedenti
+            if ($result['duplicate'] && $result['num_fo'] !== null && $result['fo_provate'] >= $result['num_fo'])
+                $result['esaurita'] = true;
+        }
+
+        return response()->json($result);
+    }
+
+    private function gpUtf8($value)
+    {
+        return is_string($value) ? mb_convert_encoding($value, 'UTF-8', 'Windows-1252') : $value;
+    }
+
 	  public function produzioneBobine(Request $request)
     {
         $ordine = $request->ordineBy;

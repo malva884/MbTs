@@ -82,6 +82,8 @@
   "Label.Uenti-Sistema": "System-Users",
   "Label.Uenti-Attivi": "Active-Users",
   "Label.Filtri": "Filters",
+  "Label.Filtra-Rapportini": "Filter reports by order, date and checker",
+  "Label.Trovati-Record": "Found {count} matching records",
   "Label.Lista-Permessi": "Permissions-List",
   "Label.Moduli": "Modules",
   "Label.Seleziona Stato": "Select Status",
@@ -538,6 +540,7 @@
   "Label.Clicca-Qui": "Click here",
 
   "Label.Scansione-Qr-Code": "Qr-Code Scan",
+  "Label.Scansione-Bobina": "Bobbin Scan",
   "Label.Esci": "Exit",
   "Label.Registrati": "Register",
   "Label.Informativa": "Information",
@@ -685,6 +688,12 @@
   "Label.Carica-File-Magazzino": "Upload the warehouse Excel file",
   "Label.Carica-File-Excel": "Upload the Excel file",
   "Label.Conferma-Eliminazione": "Confirm Deletion",
+  "Label.Elimina": "Delete",
+  "Label.Eliminazione-Definitiva": "The report will be permanently deleted",
+  "Label.Compila-Rapportino": "Fill in the inspection report data",
+  "Label.Spara-Barcode-Bobina": "Scan one or more bobbin barcodes, then open the report",
+  "Label.Bobine-Scansionate": "Added bobbins",
+  "Label.Apri-Rapportino": "Open Report",
   "Label.Sicuro-Eliminare-Magazzino": "Are you sure you want to delete this warehouse?",
   "Label.Riepilogo-Categorie": "Summary by category",
   "Button.Nuova-Prova": "New Test",
@@ -901,6 +910,13 @@
 
 
 
+  "Messaggi.Batch-Non-Trovato": "Batch Not Found",
+  "Messaggi.Bobina-Gia-Registrata": "Bobbin already registered. Please enter it manually.",
+  "Messaggi.Bobina-Non-Valida": "Invalid batch. Please enter the bobbin manually.",
+  "Messaggi.Bobina-Gia-Scansionata": "Bobbin already scanned.",
+  "Messaggi.Bobina-Ol-Diverso": "This bobbin belongs to a different order.",
+  "Messaggi.Bobina-Parzialmente-Provata": "Already tested {provate}/{fibre} fibres — remaining fibres can still be entered.",
+  "Messaggi.Bobina-Completamente-Provata": "Bobbin already fully tested ({provate}/{fibre} fibres).",
   "Messaggi.Errore-Salavataggio": "Errore Durante il Salvataggio. Contattare Amministratore.",
   "Messaggi.Permessi-Salvati": "Permessi Salvati.",
   "Messaggi.Permesso-Salvato": "Permesso Salvato.",

@@ -1,5 +1,7 @@
 <!-- eslint-disable vue/no-mutating-props -->
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+
 interface Emit {
   (e: 'removeProduct', value: number): void
 
@@ -8,6 +10,7 @@ interface Emit {
 interface Props {
   id: number
   tipo: number
+  ol?: string
   data: {
     coil_t: string
     fo_try: number
@@ -24,9 +27,12 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const emit = defineEmits<Emit>()
+const { t } = useI18n()
 const isDialogVisible = ref(false)
+const coilError = ref('')
+const coilInfo = ref('')
 
-const check_km = (km: number) => {
+const checkKm = (km: number) => {
   if (km >= 100.000)
     isDialogVisible.value = true
 }
@@ -40,32 +46,39 @@ const removeProduct = () => {
   emit('removeProduct', props.id)
 }
 
+const checkCoil = async () => {
+  coilError.value = ''
+  coilInfo.value = ''
+
+  const code = props.data.coil_t?.trim()
+
+  if (!code || !props.ol)
+    return
+
+  try {
+    const r = await $api(`/gp/bobina/${encodeURIComponent(code)}`)
+    if (r?.found && r.ol && r.ol.replace(/^0+/, '') !== props.ol.replace(/^0+/, ''))
+      coilError.value = t('Messaggi.Bobina-Ol-Diverso')
+    else if (r?.esaurita)
+      coilError.value = t('Messaggi.Bobina-Completamente-Provata', { provate: r.fo_provate, fibre: r.num_fo })
+    else if (r?.duplicate && r.fo_provate)
+      coilInfo.value = t('Messaggi.Bobina-Parzialmente-Provata', { provate: r.fo_provate, fibre: r.num_fo ?? '?' })
+  }
+  catch (e) {
+    // inserimento manuale resta consentito anche se il lookup fallisce
+  }
+}
 </script>
 
 <template>
   <!-- eslint-disable vue/no-mutating-props -->
-  <div class="add-products-header mb-4 d-none d-md-flex ps-5 pe-16">
-    <VRow class="font-weight-medium">
-      <VCol
-        cols="12"
-        md="6"
-      >
-        <h6 class="text-sm font-weight-medium">
-          <span class="text-base">
-            {{$t('Label.Bobine')}}
-          </span>
-        </h6>
-      </VCol>
-    </VRow>
-  </div>
-
   <VCard
     flat
     border
     class="d-flex flex-row"
   >
     <!-- 👉 Left Form -->
-    <div class="pa-5 flex-grow-1">
+    <div class="pa-3 flex-grow-1">
       <VRow>
         <VCol
           cols="12"
@@ -76,13 +89,17 @@ const removeProduct = () => {
             v-model="props.data.coil_t"
             type="text"
             :label="$t('Label.Numero-Bobina')"
-            :rules="(props.tipo == 5420 ? [requiredValidator]:'')"
-            :required="props.tipo == 5420"
+            :rules="props.tipo === 5420 ? [requiredValidator] : ''"
+            :required="props.tipo === 5420"
+            :error-messages="coilError"
+            :messages="coilInfo"
+            density="compact"
+            @focusout="checkCoil"
           />
         </VCol>
 
         <VCol
-          v-if="props.tipo == 5420"
+          v-if="props.tipo === 5420"
           cols="12"
           md="3"
           sm="3"
@@ -92,6 +109,7 @@ const removeProduct = () => {
             type="number"
             :label="$t('Label.Fibre Provate')"
             :rules="[requiredValidator]"
+            density="compact"
             required
           />
         </VCol>
@@ -106,8 +124,9 @@ const removeProduct = () => {
             type="number"
             :label="$t('Label.Chilometri')"
             :rules="[requiredValidator]"
-            @focusout="check_km(props.data.km)"
+            density="compact"
             required
+            @focusout="checkKm(props.data.km)"
           />
         </VCol>
 

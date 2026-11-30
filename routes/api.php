@@ -521,6 +521,7 @@ Route::group(['prefix' => 'pr', 'middleware' => 'auth:sanctum'], function () {
 
 Route::group(['prefix' => 'gp', 'middleware' => 'auth:sanctum'], function () {
     Route::get('getMateriale/{ol}', [GpController::class, 'getMateriale']);
+    Route::get('bobina/{batch}', [GpController::class, 'bobina']);
     Route::get('produzione/bobine', [GpController::class, 'produzioneBobine']);
     Route::get('lista_ordini/', [GpController::class, 'listaOrdini']);
     Route::get('bi', [GpController::class, 'bi_produzione']);

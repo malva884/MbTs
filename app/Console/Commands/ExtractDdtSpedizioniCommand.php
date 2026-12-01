@@ -18,7 +18,8 @@ class ExtractDdtSpedizioniCommand extends Command
     protected $signature = 'app:extract-ddt-spedizioni
         {--recalc-costi : Ricalcola il costo di spedizione per tutti i DDT senza costo o con costo nullo}
         {--recalc-vettori : Rielabora con AI i DDT privi di vettore valido estraendolo dal PDF e ricalcolando i costi}
-        {--fix-pesi : Corregge i pesi irrealistici (separatore migliaia/tonnellate interpretato come decimale) e ricalcola i costi}';
+        {--fix-pesi : Corregge i pesi irrealistici (separatore migliaia/tonnellate interpretato come decimale) e ricalcola i costi}
+        {--ddt= : Limita l\'operazione a un singolo numero DDT (da combinare con --recalc-vettori, --fix-pesi o --recalc-costi)}';
 
     protected $description = 'Scansiona la cartella Drive dei DDT di spedizione e dispatcha il job ExtractDdtSpedizione per ogni PDF trovato';
 
@@ -33,6 +34,16 @@ class ExtractDdtSpedizioniCommand extends Command
 
         if ($this->option('fix-pesi')) {
             return $this->correggiPesiSospetti();
+        }
+
+        if ($this->option('ddt') && $this->option('recalc-costi')) {
+            $this->calcolaCostiSpedizione();
+            return 0;
+        }
+
+        if ($this->option('ddt')) {
+            $this->error('--ddt richiede anche --recalc-vettori, --fix-pesi o --recalc-costi');
+            return 1;
         }
 
         // Verifica accesso al disco
@@ -210,10 +221,15 @@ class ExtractDdtSpedizioniCommand extends Command
         $verificati = 0;
         $aggiornati = 0;
 
-        DdtSpedizione::whereNotNull('numero_ddt')
-            ->chunkById(200, function ($ddts) use (&$verificati, &$aggiornati) {
+        $query = DdtSpedizione::whereNotNull('numero_ddt');
+        if ($numeroDdt = $this->option('ddt')) {
+            $query->where('numero_ddt', $numeroDdt);
+        }
+
+        $query->chunkById(200, function ($ddts) use (&$verificati, &$aggiornati) {
                 foreach ($ddts as $ddt) {
-                    if (ExtractDdtSpedizione::normalizzaVettore($ddt->vettore) !== null) {
+                    // Con --ddt si forza la riestrazione anche se il vettore sembra valido
+                    if (!$this->option('ddt') && ExtractDdtSpedizione::normalizzaVettore($ddt->vettore) !== null) {
                         continue; // vettore gia' valido, salta
                     }
 
@@ -255,11 +271,18 @@ class ExtractDdtSpedizioniCommand extends Command
         $corretti = 0;
         $verificati = 0;
 
-        DdtSpedizione::whereNotNull('peso_lordo_kg')
-            ->where('peso_lordo_kg', '>', 0)
-            ->where('peso_lordo_kg', '<', 15)
-            ->where('n_colli', '>=', 4)
-            ->chunkById(200, function ($ddts) use (&$corretti, &$verificati) {
+        $query = DdtSpedizione::query();
+        if ($numeroDdt = $this->option('ddt')) {
+            // Targeting esplicito: l'euristica correggiPesoSospetto decide se correggere
+            $query->where('numero_ddt', $numeroDdt);
+        } else {
+            $query->whereNotNull('peso_lordo_kg')
+                ->where('peso_lordo_kg', '>', 0)
+                ->where('peso_lordo_kg', '<', 15)
+                ->where('n_colli', '>=', 4);
+        }
+
+        $query->chunkById(200, function ($ddts) use (&$corretti, &$verificati) {
                 foreach ($ddts as $ddt) {
                     $verificati++;
 
@@ -325,7 +348,9 @@ class ExtractDdtSpedizioniCommand extends Command
         $recalcAll = (bool) $this->option('recalc-costi');
 
         $query = DdtSpedizione::query();
-        if (!$recalcAll) {
+        if ($numeroDdt = $this->option('ddt')) {
+            $query->where('numero_ddt', $numeroDdt);
+        } elseif (!$recalcAll) {
             $query->whereNull('costo_spedizione')
                   ->whereNotNull('peso_lordo_kg')
                   ->whereNotNull('vettore')

@@ -220,8 +220,20 @@ class GeminiAiService
                 Log::info("Gemini: retry riuscito dopo errore transitorio (modello {$failedModel})");
                 return $this->estraiTesto($response);
             } catch (Throwable $e) {
-                Log::error("Errore critico Gemini API (retry dopo errore transitorio fallito): " . $e->getMessage());
-                return null;
+                $retryMessage = $e->getMessage();
+                // Se anche il retry e' fallito per high demand/quota, non ci si
+                // arrende: si aggiorna il messaggio e si prosegue nel fallback
+                // modelli/chiavi sottostante invece di restituire null.
+                if (str_contains($retryMessage, 'high demand')
+                    || str_contains($retryMessage, 'overloaded')
+                    || str_contains($retryMessage, 'quota')
+                    || str_contains($retryMessage, 'Quota')
+                    || str_contains($retryMessage, 'API key')) {
+                    $errorMessage = $retryMessage;
+                } else {
+                    Log::error("Errore critico Gemini API (retry dopo errore transitorio fallito): " . $retryMessage);
+                    return null;
+                }
             }
         }
 
@@ -260,9 +272,15 @@ class GeminiAiService
 
             $fallbackModels = array_filter($fallbackModels, fn($model) => $model !== $failedModel);
 
+            // Il fallimento e' tracciato per coppia (modello, chiave): la quota
+            // e' per-modello, quindi un modello esaurito NON deve mettere in
+            // cooldown la chiave e impedire di provare i modelli successivi.
+            $coppieFallite = [];
+
             foreach ($fallbackModels as $fallbackModel) {
                 foreach ($this->apiKeys as $apiKey) {
-                    if (isset($this->cooldownUntil[$apiKey])) continue;
+                    $coppia = $fallbackModel . '|' . $apiKey;
+                    if (isset($coppieFallite[$coppia])) continue;
 
                     try {
                         Log::info("Tento modello {$fallbackModel} con nuova chiave API");
@@ -272,7 +290,12 @@ class GeminiAiService
                         return $this->estraiTesto($response);
                     } catch (Throwable $fallbackException) {
                         Log::warning("Modello {$fallbackModel} con chiave ha fallito: " . $fallbackException->getMessage());
-                        $this->markKeyAsFailed($apiKey);
+                        $coppieFallite[$coppia] = true;
+                        // Cooldown sulla chiave solo se e' la chiave stessa a essere
+                        // invalida, non per errori di quota (limitati al modello).
+                        if (str_contains($fallbackException->getMessage(), 'API key')) {
+                            $this->markKeyAsFailed($apiKey);
+                        }
                         continue;
                     }
                 }

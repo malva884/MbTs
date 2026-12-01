@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Storage;
 
 class ExtractDdtSpedizioniCommand extends Command
 {
+
     protected $signature = 'app:extract-ddt-spedizioni
         {--recalc-costi : Ricalcola il costo di spedizione per tutti i DDT senza costo o con costo nullo}
         {--recalc-vettori : Rielabora con AI i DDT privi di vettore valido estraendolo dal PDF e ricalcolando i costi}

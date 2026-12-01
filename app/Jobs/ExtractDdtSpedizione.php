@@ -17,6 +17,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use setasign\Fpdi\Fpdi;
+use Spatie\PdfToText\Pdf;
 
 class ExtractDdtSpedizione implements ShouldQueue, ShouldBeUnique
 {
@@ -40,6 +41,22 @@ class ExtractDdtSpedizione implements ShouldQueue, ShouldBeUnique
     public $uniqueFor = 600;
 
     protected $percorsoTransito;
+
+    /**
+     * Corrieri riconosciuti nel text-layer del PDF dal fallback deterministico.
+     * Il riquadro "VETTORI: DITTA RESID. O DOM. COMUNE. VIA. N°" del template ERP
+     * stampa il nome del corriere ripetuto in una griglia: il modello puo'
+     * scartarlo come testo del modulo, ma nel text-layer e' una stringa vera.
+     */
+    private const CORRIERI_NOTI = [
+        'SUSA', 'PALLETWAYS', 'DHL', 'GLS', 'FERCAM', 'BRT', 'BARTOLINI',
+        'SDA', 'TNT', 'UPS', 'FEDEX', 'DPD', 'SCHENKER', 'DB SCHENKER',
+    ];
+
+    /**
+     * Cache del text-layer estratto per file corrente (condivisa fra i documenti).
+     */
+    private static array $cacheTestoPdf = [];
 
     /**
      * ID univoco del Job per prevenire duplicati in coda.
@@ -181,8 +198,16 @@ class ExtractDdtSpedizione implements ShouldQueue, ShouldBeUnique
             // --- PASSO 3: DIVISIONE PDF E UPLOAD SINGOLI DDT ---
             $pdfDrivePaths = $this->dividiECaricaPdf($disk, $percorsoAssolutoFile, $documenti);
 
+            $senzaVettore = 0;
+
             foreach ($documenti as $i => $doc) {
                 $vettore = self::normalizzaVettore($doc['vettore'] ?? null);
+
+                // Fallback deterministico: se Gemini non ha estratto il vettore,
+                // cerca i corrieri noti nel text-layer delle pagine del documento.
+                if ($vettore === null) {
+                    $vettore = self::vettoreDaTestoPdf($percorsoAssolutoFile, $doc);
+                }
                 $testoVettore = mb_strtoupper((string) $vettore . ' ' . json_encode($doc));
                 $infoPdf = $pdfDrivePaths[$i] ?? [];
                 $statusRecord = $infoPdf['status'] ?? 'processed';
@@ -190,8 +215,14 @@ class ExtractDdtSpedizione implements ShouldQueue, ShouldBeUnique
                 $dataDdt = $this->parseData($doc['data_ddt'] ?? null);
                 $annoDdt = $dataDdt ? (int) substr($dataDdt, 0, 4) : null;
                 $nColli = $this->parseIntero($doc['n_colli'] ?? null);
-                $pesoLordoKg = $this->parseDecimale($doc['peso_lordo_kg'] ?? null);
-                $pesoNettoKg = $this->parseDecimale($doc['peso_netto_kg'] ?? null);
+                $pesoLordoKg = self::correggiPesoSospetto(
+                    $this->parseDecimale($doc['peso_lordo_kg'] ?? null),
+                    $nColli
+                );
+                $pesoNettoKg = self::correggiPesoSospetto(
+                    $this->parseDecimale($doc['peso_netto_kg'] ?? null),
+                    $nColli
+                );
                 $indirizzo = $doc['destinazione_indirizzo'] ?? null;
                 $paese = CalcoloCostoSpedizioneService::normalizzaNazione($doc['destinazione_paese'] ?? null)
                     ?? CalcoloCostoSpedizioneService::estraiNazione($indirizzo);
@@ -220,6 +251,10 @@ class ExtractDdtSpedizione implements ShouldQueue, ShouldBeUnique
 
                 if ($giaEsistente) {
                     continue;
+                }
+
+                if ($vettore === null) {
+                    $senzaVettore++;
                 }
 
                 $ddt = DdtSpedizione::create([
@@ -251,10 +286,25 @@ class ExtractDdtSpedizione implements ShouldQueue, ShouldBeUnique
                     'raw_response' => $doc,
                 ]);
 
+                // Seconda passata mirata sul PDF del singolo DDT: se ne' Gemini
+                // ne' il text-layer hanno individuato il vettore, si riprova con
+                // il prompt dedicato (mono-documento, meno ambiguita').
+                if ($vettore === null) {
+                    try {
+                        self::riestraiVettoreDdt($ddt);
+                        $ddt->refresh();
+                        if ($ddt->vettore !== null) {
+                            $senzaVettore--;
+                        }
+                    } catch (\Throwable $e) {
+                        Log::warning("[ExtractDdtSpedizione] Riestrazione vettore fallita per DDT " . ($ddt->numero_ddt ?? '?') . ": " . $e->getMessage());
+                    }
+                }
+
                 GeocodeDdtSpedizione::dispatch($ddt->id);
             }
 
-            $jobLog->update(['output' => "Salvati " . count($documenti) . " record DDT"]);
+            $jobLog->update(['output' => "Salvati " . count($documenti) . " record DDT" . ($senzaVettore > 0 ? " ({$senzaVettore} senza vettore rilevato)" : '')]);
 
             // --- PASSO 3: SPOSTA IL FILE IN processed ---
             $this->spostaSuDrive($disk, 'Bolle/processed/');
@@ -516,6 +566,28 @@ class ExtractDdtSpedizione implements ShouldQueue, ShouldBeUnique
     }
 
     /**
+     * Corregge pesi implausibilmente bassi: il DDT stampa il peso col punto
+     * come separatore delle migliaia (es. "4.716" = 4716 kg) oppure in
+     * tonnellate; in entrambi i casi il valore corretto in kg e' x1000.
+     * Euristica: su spedizioni con >= 4 colli, un peso medio < 0.75 kg/collo
+     * con parte frazionaria e' quasi certamente un misparse (nessun collo
+     * reale pesa frazioni di kg su questi volumi).
+     */
+    public static function correggiPesoSospetto(?float $peso, ?int $nColli): ?float
+    {
+        if ($peso === null || $nColli === null || $nColli < 4 || $peso <= 0 || $peso >= 15) {
+            return $peso;
+        }
+
+        if (($peso - floor($peso)) > 0 && ($peso / $nColli) < 0.75) {
+            Log::info("[ExtractDdtSpedizione] Peso corretto {$peso} kg -> " . ($peso * 1000) . " kg ({$nColli} colli, separatore migliaia/tonnellate)");
+            return $peso * 1000;
+        }
+
+        return $peso;
+    }
+
+    /**
      * Normalizza il nome del vettore estratto, rimuovendo termini generici
      * o parole duplicate (es. "SUSA SUSA SUSA" -> "SUSA").
      */
@@ -576,6 +648,74 @@ class ExtractDdtSpedizione implements ShouldQueue, ShouldBeUnique
     }
 
     /**
+     * Fallback deterministico: cerca i corrieri noti nel text-layer delle
+     * pagine del documento. Usato quando Gemini restituisce vettore null,
+     * tipicamente quando il nome del corriere e' stampato ripetuto nella
+     * griglia "VETTORI" del template ERP e il modello lo scarta come
+     * testo del modulo.
+     */
+    public static function vettoreDaTestoPdf(string $percorsoFile, array $doc): ?string
+    {
+        $testo = self::testoPdf($percorsoFile);
+        if ($testo === null) {
+            return null;
+        }
+
+        // Restringe la ricerca alle pagine del documento (pdftotext separa con \f)
+        $inizio = isset($doc['pagina_inizio']) ? (int) $doc['pagina_inizio'] : 0;
+        $fine = isset($doc['pagina_fine']) ? (int) $doc['pagina_fine'] : 0;
+        if ($inizio > 0 && $fine >= $inizio) {
+            $pagine = explode("\f", $testo);
+            $segmento = implode("\n", array_slice($pagine, $inizio - 1, $fine - $inizio + 1));
+            if (trim($segmento) !== '') {
+                $testo = $segmento;
+            }
+        }
+
+        // Vince il corriere con piu' occorrenze; richieste almeno 2 occorrenze
+        // perche' il riquadro vettori ripete il nome su piu' celle. Evita anche
+        // falsi positivi su nomi geografici (es. la citta' di Susa).
+        $migliore = null;
+        $occorrenzeMigliore = 1;
+        foreach (self::CORRIERI_NOTI as $corriere) {
+            $n = preg_match_all('/\b' . preg_quote($corriere, '/') . '\b/u', $testo);
+            if ($n > $occorrenzeMigliore) {
+                $occorrenzeMigliore = $n;
+                $migliore = $corriere;
+            }
+        }
+
+        return $migliore;
+    }
+
+    /**
+     * Estrae il text-layer del PDF con pdftotext (una sola volta per file).
+     * Binario: bin/pdftotext.exe in locale (Windows), path standard Linux in produzione.
+     */
+    private static function testoPdf(string $percorsoFile): ?string
+    {
+        if (array_key_exists($percorsoFile, self::$cacheTestoPdf)) {
+            return self::$cacheTestoPdf[$percorsoFile];
+        }
+
+        $testo = null;
+        try {
+            $binario = base_path('bin/pdftotext.exe');
+            $pdf = is_file($binario) ? new Pdf($binario) : new Pdf();
+            // -enc UTF-8: senza, l'output in codepage locale (es. CP1252 su
+            // Windows) contiene byte non UTF-8 e i regex /u falliscono.
+            $estratto = $pdf->setOptions(['enc UTF-8'])->setPdf($percorsoFile)->text();
+            if (is_string($estratto) && trim($estratto) !== '') {
+                $testo = $estratto;
+            }
+        } catch (\Throwable $e) {
+            Log::warning("[ExtractDdtSpedizione] Estrazione text-layer PDF fallita per {$percorsoFile}: " . $e->getMessage());
+        }
+
+        return self::$cacheTestoPdf[$percorsoFile] = $testo;
+    }
+
+    /**
      * Logica di chiamata API effettiva a Gemini.
      */
     private function chiediAGemini($percorsoFile)
@@ -591,6 +731,7 @@ Per OGNI documento DDT presente nel file estrai i seguenti campi:
 5. "n_colli": il valore del campo "N colli", "N. colli", "Numero colli" o simile. Solo il numero intero.
 6. "peso_lordo_kg": il valore del campo "Peso lordo" (in KG). Solo il numero, usa il punto come separatore decimale.
 7. "peso_netto_kg": il valore del campo "Peso netto" (in KG). Solo il numero, usa il punto come separatore decimale.
+   ATTENZIONE: il peso puo\' essere stampato col punto come separatore delle migliaia (es. "4.716" = 4716 kg) o in tonnellate. Se il numero di colli rende implausibile il valore letto (peso medio per collo < 1 kg su piu\' colli), restituisci il peso corretto in kg (es. 4716 e non 4.716).
 8. "vettore": il nome dell\'azienda o corriere che effettua il trasporto (es. "SUSA", "PALLETWAYS", "DHL", "GLS", "FERCAM", ecc.).
    ATTENZIONE:
    - NON estrarre MAI la parola generica "Vettore", "Mittente" o "Destinatario": il campo "TRASPORTO A CURA DI: Vettore" indica solo la clausola di trasporto, NON il nome del vettore!

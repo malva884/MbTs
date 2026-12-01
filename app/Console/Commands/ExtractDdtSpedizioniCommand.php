@@ -17,7 +17,8 @@ class ExtractDdtSpedizioniCommand extends Command
 {
     protected $signature = 'app:extract-ddt-spedizioni
         {--recalc-costi : Ricalcola il costo di spedizione per tutti i DDT senza costo o con costo nullo}
-        {--recalc-vettori : Rielabora con AI i DDT privi di vettore valido estraendolo dal PDF e ricalcolando i costi}';
+        {--recalc-vettori : Rielabora con AI i DDT privi di vettore valido estraendolo dal PDF e ricalcolando i costi}
+        {--fix-pesi : Corregge i pesi irrealistici (separatore migliaia/tonnellate interpretato come decimale) e ricalcola i costi}';
 
     protected $description = 'Scansiona la cartella Drive dei DDT di spedizione e dispatcha il job ExtractDdtSpedizione per ogni PDF trovato';
 
@@ -28,6 +29,10 @@ class ExtractDdtSpedizioniCommand extends Command
 
         if ($this->option('recalc-vettori')) {
             return $this->rielaboraVettoriMancanti();
+        }
+
+        if ($this->option('fix-pesi')) {
+            return $this->correggiPesiSospetti();
         }
 
         // Verifica accesso al disco
@@ -237,6 +242,81 @@ class ExtractDdtSpedizioniCommand extends Command
     }
 
     /**
+     * Corregge i pesi implausibilmente bassi (punto usato come separatore delle
+     * migliaia o peso in tonnellate trascritti come decimali, es. "4.716" -> 4716 kg)
+     * e ricalcola il costo a listino per le righe corrette.
+     */
+    protected function correggiPesiSospetti(): int
+    {
+        $this->info('[ExtractDdtSpedizioniCommand] Correzione pesi implausibili in corso...');
+
+        // Candidati: almeno 4 colli e peso lordo < 15 kg (la verifica fine
+        // su peso/collo e parte frazionaria la fa correggiPesoSospetto)
+        $corretti = 0;
+        $verificati = 0;
+
+        DdtSpedizione::whereNotNull('peso_lordo_kg')
+            ->where('peso_lordo_kg', '>', 0)
+            ->where('peso_lordo_kg', '<', 15)
+            ->where('n_colli', '>=', 4)
+            ->chunkById(200, function ($ddts) use (&$corretti, &$verificati) {
+                foreach ($ddts as $ddt) {
+                    $verificati++;
+
+                    $pesoLordo = ExtractDdtSpedizione::correggiPesoSospetto(
+                        (float) $ddt->peso_lordo_kg,
+                        $ddt->n_colli
+                    );
+                    $pesoNetto = $ddt->peso_netto_kg !== null
+                        ? ExtractDdtSpedizione::correggiPesoSospetto((float) $ddt->peso_netto_kg, $ddt->n_colli)
+                        : null;
+
+                    $lordoCambiato = $pesoLordo !== null && abs($pesoLordo - (float) $ddt->peso_lordo_kg) > 0.001;
+                    $nettoCambiato = $ddt->peso_netto_kg !== null && $pesoNetto !== null
+                        && abs($pesoNetto - (float) $ddt->peso_netto_kg) > 0.001;
+
+                    if (!$lordoCambiato && !$nettoCambiato) {
+                        continue;
+                    }
+
+                    $ddt->peso_lordo_kg = $pesoLordo;
+                    $ddt->peso_netto_kg = $pesoNetto;
+
+                    // Ricalcolo del costo col peso corretto
+                    $annoDdt = $ddt->data_ddt ? (int) $ddt->data_ddt->format('Y') : null;
+                    $calcolo = CalcoloCostoSpedizioneService::calcola(
+                        $ddt->vettore,
+                        $ddt->destinazione_indirizzo,
+                        $ddt->peso_lordo_kg ? (float) $ddt->peso_lordo_kg : null,
+                        $annoDdt,
+                        $ddt->n_colli,
+                        $ddt->destinazione_paese
+                    );
+
+                    $ddt->update([
+                        'peso_lordo_kg' => $ddt->peso_lordo_kg,
+                        'peso_netto_kg' => $ddt->peso_netto_kg,
+                        'destinazione_provincia' => $calcolo['provincia'] ?? $ddt->destinazione_provincia,
+                        'destinazione_regione' => $calcolo['regione'] ?? $ddt->destinazione_regione,
+                        'listino_id' => $calcolo['listino_id'] ?? $ddt->listino_id,
+                        'costo_spedizione' => $calcolo['costo'] ?? $ddt->costo_spedizione,
+                        'costo_tipo_calcolo' => $calcolo['tipo_calcolo'] ?? $ddt->costo_tipo_calcolo,
+                        'costo_note' => $calcolo['note'] ?? $ddt->costo_note,
+                        'costo_dettaglio' => $calcolo['dettaglio'] ?? $ddt->costo_dettaglio,
+                    ]);
+
+                    $this->info("  {$ddt->numero_ddt} | colli={$ddt->n_colli} | peso -> {$ddt->peso_lordo_kg} kg | costo -> " . ($ddt->costo_spedizione ?? 'n/d'));
+                    $corretti++;
+                }
+            });
+
+        $this->info("[ExtractDdtSpedizioniCommand] Pesi verificati: {$verificati}, corretti: {$corretti}.");
+        Log::info("[ExtractDdtSpedizioniCommand] fix-pesi: verificati {$verificati}, corretti {$corretti}");
+
+        return 0;
+    }
+
+    /**
      * Calcola o ricalcola i costi di spedizione per i DDT che non hanno ancora un costo valorizzato,
      * oppure per tutti se è stata passata l'opzione --recalc-costi.
      */
@@ -268,6 +348,18 @@ class ExtractDdtSpedizioniCommand extends Command
                 $ddt->vettore_susa = ($vettore === 'SUSA' || str_contains(mb_strtoupper((string) $vettore), 'SUSA'));
                 $ddt->vettore_palletways = ($vettore === 'PALLETWAYS' || str_contains(mb_strtoupper((string) $vettore), 'PALLETWAYS'));
             }
+
+            // Corregge eventuali pesi implausibili prima di ricalcolare il costo
+            $pesoLordo = ExtractDdtSpedizione::correggiPesoSospetto(
+                $ddt->peso_lordo_kg !== null ? (float) $ddt->peso_lordo_kg : null,
+                $ddt->n_colli
+            );
+            $pesoNetto = ExtractDdtSpedizione::correggiPesoSospetto(
+                $ddt->peso_netto_kg !== null ? (float) $ddt->peso_netto_kg : null,
+                $ddt->n_colli
+            );
+            $ddt->peso_lordo_kg = $pesoLordo;
+            $ddt->peso_netto_kg = $pesoNetto;
 
             $annoDdt = $ddt->data_ddt ? (int) $ddt->data_ddt->format('Y') : null;
 

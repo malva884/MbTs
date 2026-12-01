@@ -331,7 +331,14 @@ class GpController extends Controller
                             $query->where('P.NomeProdotto','LIKE','SZ%');
                             break;
                         case 'sf':
-                            $query->where('P.NomeProdotto', 'NOT LIKE', 'SFSPB1C0001%');
+                            //$query->where('P.NomeProdotto', 'NOT LIKE', 'SFSPB1C0001%');
+                            $query->where(function ($q) {
+                                $q->where('PRD.DataOraInizio', '>', '2026-10-31')
+                                    ->orWhere(function ($sub) {
+                                        $sub->where('PRD.DataOraInizio', '<=', '2026-10-31')
+                                            ->where('P.NomeProdotto', 'NOT LIKE', 'SFSPB1C0001%');
+                                    });
+                            });
                             $query->Where('P.NomeProdotto', 'LIKE', 'SF%')->orWhere('P.NomeProdotto', 'LIKE', 'FC%');
                             $query->where('DM.NRigaOrd', 'NOT LIKE', '94%')->Where('DM.NRigaOrd', 'NOT LIKE', '93%');
                             $query->where('R.Modello','NOT LIKE', 'BV%');

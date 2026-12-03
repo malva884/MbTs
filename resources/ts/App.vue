@@ -5,6 +5,8 @@ import initCore from '@core/initCore'
 import { initConfigStore, useConfigStore } from '@core/stores/config'
 import { hexToRgb } from '@layouts/utils'
 import { useVersionCheck } from '@/composables/useVersionCheck'
+import { can } from '@layouts/plugins/casl'
+import ProductionAiChatAgent from '@/components/ProductionAiChatAgent.vue'
 
 const { global } = useTheme()
 
@@ -25,6 +27,9 @@ const { showUpdateDialog, refreshPage } = useVersionCheck()
       <RouterView />
 
       <ScrollToTop />
+
+      <!-- Global Production AI Agent Assistant (solo con permesso ai.chat) -->
+      <ProductionAiChatAgent v-if="can('read', 'Ai-Chat')" />
 
       <!-- Update Dialog -->
       <VDialog v-model="showUpdateDialog" max-width="500" persistent>

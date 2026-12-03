@@ -627,6 +627,12 @@ export default {
     subject: 'It-Work-Progress' as const,
   },
 
+  // Ai Chat
+  ai_chat_read: {
+    action: 'read' as const,
+    subject: 'Ai-Chat' as const,
+  },
+
   test: {
     action: 'test' as const,
     subject: 'test' as const,

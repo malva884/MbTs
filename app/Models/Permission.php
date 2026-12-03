@@ -62,6 +62,7 @@ class Permission extends OriginalPermission
         'Wf-Procedure' => 'wf.procedure',
         'Wf-Variazioni' => 'wf.variazioni',
         'Impersonate' => 'impersonate',
+        'Ai-Chat' => 'ai.chat',
     ];
 
     static $permission_names = [

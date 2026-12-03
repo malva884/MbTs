@@ -17,6 +17,7 @@ use App\Http\Controllers\FiShippedHeadController;
 use App\Http\Controllers\FiShippedRowController;
 use App\Http\Controllers\FiTurnoverHeadController;
 use App\Http\Controllers\FiTurnoverRowController;
+use App\Http\Controllers\GeminiAgentChatController;
 use App\Http\Controllers\GeminiController;
 use App\Http\Controllers\GoogleCalendarController;
 use App\Http\Controllers\GoogleController;
@@ -443,6 +444,8 @@ Route::group(['prefix' => 'production', 'middleware' => 'auth:sanctum'], functio
     });
 
     Route::group(['prefix' => 'ai', 'middleware' => 'auth:sanctum'], function () {
+        Route::post('agent/message', [GeminiAgentChatController::class, 'message']);
+        Route::post('agent/stream', [GeminiAgentChatController::class, 'stream']);
         Route::get('analysis', [GeminiController::class, 'analyzeProduction']);
         Route::post('chat', [GeminiController::class, 'chat']);
         Route::get('predictions', [GeminiController::class, 'predictions']);
@@ -784,6 +787,7 @@ Route::group(['prefix' => 'hr', 'middleware' => 'auth:sanctum'], function () {
         Route::get('get_emploee', [HrHoursRequestedController::class, 'get_emploee']);
         Route::get('list_by_employee/{id}', [HrHoursRequestedController::class, 'listByEmployee']);
         Route::post('save/{id}', [HrHoursRequestedController::class, 'save']);
+        Route::post('ripristina/{id}', [HrHoursRequestedController::class, 'ripristinaApprovatori']);
     });
 
     Route::group(['prefix' => 'approvatori', 'middleware' => 'auth:sanctum'], function () {

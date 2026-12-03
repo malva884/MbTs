@@ -101,6 +101,12 @@ class Kernel extends ConsoleKernel
             ->timezone('Europe/Amsterdam')
             ->dailyAt('00:30');
 
+        // Riallinea approvatori su cambio centro di costo
+        $schedule->command('app:hr-riallinea-approvatori')
+            ->timezone('Europe/Amsterdam')
+            ->everyFiveMinutes()
+            ->withoutOverlapping();
+
         // invio report ftr giornalienro
         $schedule->command('app:ftr_optical_daily')
             ->timezone('Europe/Amsterdam')
@@ -116,6 +122,27 @@ class Kernel extends ConsoleKernel
             ->timezone('Europe/Amsterdam')
             ->daily();
 
+        // invio report checker settimanale
+        $schedule->command('app:checker_reprot_weekly')
+            ->timezone('Europe/Amsterdam')
+            ->weekly();
+
+        // invio reminder fai giornalienro
+        $schedule->command('app:fai_reminder_daily')
+            ->timezone('Europe/Amsterdam')
+            ->dailyAt('07:00');
+
+        // controllo strisciate gp
+        $schedule->command('app:check_strisciate_gp')
+            ->timezone('Europe/Amsterdam')
+            ->hourly();
+
+
+        // Preposti Check List
+        $schedule->command('app:check-list')
+            ->timezone('Europe/Amsterdam')
+            ->monthly('06:00');
+
 
         // Check Quantità Giacenza Materiali Magazzino
 /*
@@ -125,10 +152,7 @@ class Kernel extends ConsoleKernel
             ->dailyAt('10:17');
 
 
-		// Notifiche nuovi ducumenti procedure
-        $schedule->command('app:wf_procedure_to_be_approved')
-            ->timezone('Europe/Amsterdam')
-            ->dailyAt('18:00');
+
 
 		// Notifica scadenza valutazioni competenze (ottobre, novembre, dicembre)
         $schedule->command('app:hr-competency-scadenza')
@@ -141,22 +165,6 @@ class Kernel extends ConsoleKernel
             ->everyFiveMinutes();
 
         // $schedule->command('inspire')->hourly();
-
-		// invio reminder fai giornalienro
-		$schedule->command('app:fai_reminder_daily')
-            ->timezone('Europe/Amsterdam')
-            ->dailyAt('07:00');
-
-		// invio report checker settimanale
-		$schedule->command('app:checker_reprot_weekly')
-            ->timezone('Europe/Amsterdam')
-            ->weekly();
-
-		// controllo strisciate gp
-		$schedule->command('app:check_strisciate_gp')
-            ->timezone('Europe/Amsterdam')
-			->hourly();
-            //->dailyAt('08:00');
 
 		// monitoraggio Client
 		//$schedule->command('app:monitoring_client')
@@ -196,10 +204,6 @@ class Kernel extends ConsoleKernel
             ->timezone('Europe/Amsterdam')
             ->dailyAt('04:00');
 
-        // Sollecito Richieste Dipendenti
-        $schedule->command('app:hr-sollecito-richiesta-giorni')
-            ->timezone('Europe/Amsterdam')
-            ->dailyAt('00:30');
 
         // Sincronizzazione Materiali da GP
         $schedule->command('app:sync_matariali')
@@ -211,11 +215,7 @@ class Kernel extends ConsoleKernel
             ->timezone('Europe/Amsterdam')
             ->dailyAt('09:30');
 
-        // Preposti Check List
-        $schedule->command('app:check-list')
-            ->timezone('Europe/Amsterdam')
-            ->monthly('06:00');
-*/			
+*/
 
 		
     }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import MCalendar from 'mpvue-calendar'
 import ListOffEmploee from '@/views/hr/richieste/view/ListOffEmploee.vue'
+import { can } from '@layouts/plugins/casl'
+import DefineAbilities from '@/plugins/casl/DefineAbilities'
 
 definePage({
   meta: {
@@ -14,6 +16,11 @@ const route = useRoute('hr-richieste-view-id')
 const view = ref(false)
 const approvazione = ref(false)
 const isDialogVisible = ref(false)
+const isRipristinaDialogVisible = ref(false)
+const ripristinaLoading = ref(false)
+const snackbar = ref(false)
+const snackbarMsg = ref('')
+const snackbarColor = ref('success')
 const meseUno = ref()
 const meseDue = ref()
 const meseTre = ref()
@@ -102,6 +109,30 @@ const save = async (stato: boolean) => {
 
   await loadItems()
   isDialogVisible.value = false
+}
+
+const isInApprovazione = computed(() => richiesta.value?.stato == null)
+
+const ripristinaApprovatori = async () => {
+  ripristinaLoading.value = true
+  try {
+    const result = await $api<any>(`/hr/requests/ripristina/${route.params.id}`, {
+      method: 'POST',
+    })
+
+    snackbarColor.value = 'success'
+    snackbarMsg.value = result?.message || 'Approvatori ripristinati.'
+    snackbar.value = true
+    isRipristinaDialogVisible.value = false
+
+    await loadItems()
+  } catch (e: any) {
+    snackbarColor.value = 'error'
+    snackbarMsg.value = e?.data?.message || 'Errore durante il ripristino degli approvatori.'
+    snackbar.value = true
+  } finally {
+    ripristinaLoading.value = false
+  }
 }
 </script>
 
@@ -332,6 +363,20 @@ const save = async (stato: boolean) => {
               </VCol>
             </VRow>
           </VCol>
+
+          <VCol cols="12" v-if="isInApprovazione && can(DefineAbilities.hr_requests_admin.action, DefineAbilities.hr_requests_admin.subject)">
+            <VBtn
+              color="warning"
+              block
+              variant="outlined"
+              prepend-icon="tabler-refresh"
+              class="font-weight-bold text-button"
+              :loading="ripristinaLoading"
+              @click="isRipristinaDialogVisible = true"
+            >
+              Ripristina approvatori
+            </VBtn>
+          </VCol>
         </VRow>
       </VCol>
     </VRow>
@@ -375,6 +420,40 @@ const save = async (stato: boolean) => {
         </VCardActions>
       </VCard>
     </VDialog>
+
+    <VDialog v-model="isRipristinaDialogVisible" persistent max-width="550">
+      <VCard>
+        <VCardItem class="bg-warning pa-4">
+          <VCardTitle class="text-h6 font-weight-bold">
+            Ripristina approvatori
+          </VCardTitle>
+        </VCardItem>
+        <VCardText class="pt-5 pa-6">
+          <div class="d-flex align-center gap-2 text-body-2 text-warning mb-4 font-weight-medium">
+            <VIcon icon="tabler-alert-triangle" size="18" />
+            <span>Le approvazioni gia' registrate verranno annullate.</span>
+          </div>
+          <p class="text-body-2 mb-0">
+            L'iter di approvazione verra' ricostruito dal primo livello con gli approvatori configurati
+            per il centro di costo attuale del dipendente. I link di approvazione precedenti non saranno piu' validi.
+          </p>
+        </VCardText>
+        <VDivider />
+        <VCardActions class="pa-4">
+          <VSpacer />
+          <VBtn variant="text" color="secondary" class="font-weight-bold" @click="isRipristinaDialogVisible = false">
+            Annulla
+          </VBtn>
+          <VBtn color="warning" variant="flat" class="px-5 font-weight-bold" :loading="ripristinaLoading" @click="ripristinaApprovatori">
+            Conferma
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <VSnackbar v-model="snackbar" :color="snackbarColor" location="top end">
+      {{ snackbarMsg }}
+    </VSnackbar>
 
   </div>
 </template>

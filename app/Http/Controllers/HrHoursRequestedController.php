@@ -7,6 +7,7 @@ use App\Models\HrEmployee;
 use App\Models\HrHoursRequested;
 use App\Models\HrHoursRequestedDetail;
 use App\Models\HrRequestPending;
+use App\Services\HrRequestRealignService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -223,24 +224,66 @@ class HrHoursRequestedController extends Controller
         return response()->json($objs);
     }
 
+    /**
+     * Ripristina gli approvatori di una richiesta ancora in attesa:
+     * annulla i passaggi registrati e ricostruisce l'iter dal primo
+     * livello con gli approvatori del centro di costo attuale.
+     */
+    public function ripristinaApprovatori($id, HrRequestRealignService $realignService)
+    {
+        if (!Auth::user()->hasPermissionTo('hr.richieste.admin') && Auth::user()->role != 'super admin') {
+            return response()->json(['message' => 'Non autorizzato.'], 403);
+        }
+
+        $richiesta = HrHoursRequested::find($id);
+        if (empty($richiesta)) {
+            return response()->json(['message' => 'Richiesta non trovata.'], 404);
+        }
+
+        if (!is_null($richiesta->stato)) {
+            return response()->json(['message' => 'La richiesta e\' gia\' chiusa: ripristino non consentito.'], 422);
+        }
+
+        $result = $realignService->realign($richiesta, [
+            'force' => true,
+            'log_prefix' => 'HR Ripristina',
+        ]);
+
+        Log::info('HR Ripristina: utente ' . Auth::id() . " richiesta {$id} -> {$result['status']}: {$result['message']}");
+
+        $status = in_array($result['status'], ['ok', 'updated'], true) ? 200 : 422;
+
+        return response()->json($result, $status);
+    }
+
     public function save(Request $request, $id)
     {
         Log::info('Richiesta: '.$id.' Utente AP.:'.Auth::id().' Stato: '.$request->esito);
-        //$pending = HrRequestPending::where('richiesta_id',$id)->where('user_id',Auth::id())->first();
+        
         $pending = HrRequestPending::where('richiesta_id', $id)
             ->where('user_id', Auth::id())
+            ->whereNull('stato')
+            ->orderBy('livello', 'asc')
             ->first();
 
-        // Se non trovato e l'utente è 7 (admin), crea un nuovo record per l'utente 7
-        if (!$pending && Auth::id() == 7) {
-            // Recupera il livello più alto esistente per questa richiesta
+        // Se non trovato per l'utente loggato, ma l'utente è super admin o user 7:
+        // Cerca il primo pending ancora aperto (stato null) di qualsiasi utente
+        if (!$pending && (Auth::user()->role == 'super admin' || Auth::id() == 7)) {
+            $pending = HrRequestPending::where('richiesta_id', $id)
+                ->whereNull('stato')
+                ->orderBy('livello', 'asc')
+                ->first();
+        }
+
+        // Se ancora non trovato e l'utente è super admin o user 7, crea un nuovo record
+        if (!$pending && (Auth::user()->role == 'super admin' || Auth::id() == 7)) {
             $maxLivello = HrRequestPending::where('richiesta_id', $id)->max('livello') ?? 1;
 
             $pending = new HrRequestPending();
             $pending->richiesta_id = $id;
-            $pending->user_id = 7;
+            $pending->user_id = Auth::id();
             $pending->livello = $maxLivello;
-            Log::info('Creato nuovo HrRequestPending per admin (user 7) e richiesta '.$id.' con livello '.$maxLivello);
+            Log::info('Creato nuovo HrRequestPending per admin (user '.Auth::id().') e richiesta '.$id.' con livello '.$maxLivello);
         }
 
         if (!$pending) {
@@ -254,7 +297,8 @@ class HrHoursRequestedController extends Controller
             $pending->nota = $request->nota;
         if($pending->save()){
             DB::table("hr_request_pendings")
-                ->where('richiesta_id',$id)
+                ->where('richiesta_id', $id)
+                ->where('livello', $pending->livello)
                 ->whereNull('stato')
                 ->update(['approvatore' => Auth::user()->full_name, 'stato' => $request->esito]);
 
@@ -267,7 +311,7 @@ class HrHoursRequestedController extends Controller
 
             }
 
-            dispatch(new RichiesteGiorniDipendenti($id, Auth::id()));
+            dispatch(new RichiesteGiorniDipendenti($id, $pending->user_id));
         }
     }
 	

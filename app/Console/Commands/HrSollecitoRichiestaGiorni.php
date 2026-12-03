@@ -175,7 +175,7 @@ class HrSollecitoRichiestaGiorni extends Command
     {
         Mail::send($template, compact('id', 'approvatori', 'giorni', 'info', 'token'), function ($message) use ($email, $oggetto) {
             $message
-                ->to('gregorio.grande@stl.tech')
+                ->to($email)
                 ->subject($oggetto);
         });
     }

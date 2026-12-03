@@ -99,6 +99,22 @@
                         </td>
                     </tr>
 
+                    @if(!empty($bachecaUrl))
+                    <tr>
+                        <td style="padding: 24px 32px 8px;">
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                                <tr>
+                                    <td align="center">
+                                        <span style="display:inline-block;border-radius:5px;width:auto">
+                                            <a href="{{ $bachecaUrl }}" target="_blank" style="mso-style-priority:100 !important;text-decoration:none !important;mso-line-height-rule:exactly;color:#FFFFFF;font-size:20px;padding:10px 30px 10px 30px;display:inline-block;background:#2CB543;border-radius:5px;font-family:merriweather, georgia, 'times new roman', serif;font-weight:bold;font-style:normal;line-height:24px;width:auto;text-align:center;letter-spacing:0;mso-padding-alt:0;mso-border-alt:10px solid #2CB543">Approva sulla Bacheca</a>
+                                        </span>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                    @endif
+
                     @if($token)
                     <tr>
                         <td style="padding: 24px 32px 8px;">

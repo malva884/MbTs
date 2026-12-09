@@ -876,4 +876,144 @@ Rispondi in testo libero, una pagina per riga.';
 
         return response()->json(['steps' => $steps, 'pdfs' => $pdfsOutput]);
     }
+
+    /**
+     * Elenca i file rimasti in pending su Drive:
+     *  - DDT/pending_workflow/*.pdf  -> DDT riconosciuti ma commessa non trovata in wf_orders
+     *  - DDT/archivio/non_riconosciuti_*.pdf -> file scartati da Gemini (nessun DDT valido)
+     */
+    public function getPendingFiles(Request $request): JsonResponse
+    {
+        $disk = Storage::disk('quality_pdf_drive');
+        $result = [
+            'missing_workflow' => [],
+            'not_recognized'   => [],
+        ];
+
+        try {
+            foreach ($disk->files('DDT/pending_workflow') as $file) {
+                if (!str_ends_with(strtolower(basename($file)), '.pdf')) {
+                    continue;
+                }
+
+                $filename = pathinfo($file, PATHINFO_FILENAME);
+                // Formato nuovo: {ddt}__{commessa}.pdf — formato vecchio: {ddt}.pdf
+                [$ddt, $commessa] = str_contains($filename, '__')
+                    ? explode('__', $filename, 2)
+                    : [$filename, null];
+
+                // Fallback per i file vecchi senza commessa nel nome:
+                // risolve la commessa (ns_ovd) tramite ddt_spedizioni
+                if (empty($commessa)) {
+                    $spedizione = \App\Models\DdtSpedizione::where(function ($q) use ($ddt) {
+                            $q->where('numero_ddt', $ddt)->orWhere('riferimento_interno', $ddt);
+                        })
+                        ->whereNotNull('ns_ovd')
+                        ->latest()
+                        ->first(['ns_ovd']);
+                    $commessa = $spedizione?->ns_ovd;
+                }
+
+                $result['missing_workflow'][] = [
+                    'path'           => $file,
+                    'name'           => basename($file),
+                    'ddt'            => $ddt,
+                    'commessa'       => $commessa,
+                    // null = commessa sconosciuta, bool = esiste/non esiste in wf_orders
+                    'commessa_ready' => $commessa
+                        ? WfOrder::where('commessa', $commessa)->where('tipologia', 1)->exists()
+                        : null,
+                    // Flag se il DDT risulta gia' registrato come documento (processato altrove)
+                    'already_processed' => \App\Models\WfDocument::where('nome_file', $ddt . '.pdf')
+                        ->where('tipologia', 20)
+                        ->exists(),
+                ];
+            }
+        } catch (\Exception $e) {
+            Log::warning('[getPendingFiles] Errore lettura DDT/pending_workflow: ' . $e->getMessage());
+        }
+
+        try {
+            foreach ($disk->files('DDT/archivio') as $file) {
+                $name = basename($file);
+                if (!str_starts_with($name, 'non_riconosciuti_') || !str_ends_with(strtolower($name), '.pdf')) {
+                    continue;
+                }
+                $result['not_recognized'][] = [
+                    'path' => $file,
+                    'name' => substr($name, strlen('non_riconosciuti_')),
+                ];
+            }
+        } catch (\Exception $e) {
+            Log::warning('[getPendingFiles] Errore lettura DDT/archivio: ' . $e->getMessage());
+        }
+
+        return response()->json([
+            'files' => $result,
+            'total' => count($result['missing_workflow']) + count($result['not_recognized']),
+        ]);
+    }
+
+    /**
+     * Rilancia l'elaborazione di un file in pending.
+     * In entrambi i casi il file viene spostato in DDT/processing e dispatchato
+     * a ProcessQualityPdf: rianalizza con Gemini e, se la commessa ora esiste,
+     * carica il DDT nella cartella commessa; altrimenti lo riscrive in pending_workflow.
+     * (Il dispatch diretto sul path pending archivierebbe il file in processed/
+     * anche a commessa mancante, rimuovendolo definitivamente dal pending.)
+     */
+    public function retryPendingFile(Request $request): JsonResponse
+    {
+        $request->validate([
+            'path' => 'required|string',
+            'type' => 'required|string|in:missing_workflow,not_recognized',
+        ]);
+
+        $path = $request->input('path');
+        $type = $request->input('type');
+
+        // Sicurezza: consentiamo solo path dentro le cartelle note del disco
+        $allowed = $type === 'missing_workflow' ? 'DDT/pending_workflow/' : 'DDT/archivio/';
+        if (!str_starts_with($path, $allowed) || !str_ends_with(strtolower($path), '.pdf')) {
+            return response()->json(['error' => 'Percorso file non valido.'], 422);
+        }
+
+        $disk = Storage::disk('quality_pdf_drive');
+
+        try {
+            if (!$disk->exists($path)) {
+                return response()->json(['error' => 'Il file non esiste più su Drive (forse già processato).'], 404);
+            }
+
+            // Riporta il file in coda di lavorazione (strippando il prefisso archivio se presente)
+            $name = basename($path);
+            $originalName = str_starts_with($name, 'non_riconosciuti_')
+                ? substr($name, strlen('non_riconosciuti_'))
+                : $name;
+
+            $dispatchPath = 'DDT/processing/' . $originalName;
+            if ($disk->exists($dispatchPath)) {
+                $pathInfo = pathinfo($originalName);
+                $dispatchPath = 'DDT/processing/' . $pathInfo['filename'] . '_' . time() . '.pdf';
+            }
+
+            if (!$disk->move($path, $dispatchPath)) {
+                return response()->json(['error' => 'Impossibile spostare il file su Drive.'], 500);
+            }
+
+            \App\Jobs\ProcessQualityPdf::dispatch($dispatchPath);
+
+            Log::info("[retryPendingFile] Job rilanciato per {$dispatchPath} (tipo: {$type})");
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Elaborazione rilanciata per ' . basename($path),
+                'path'    => $dispatchPath,
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error("[retryPendingFile] Errore su {$path}: " . $e->getMessage());
+            return response()->json(['error' => 'Errore durante il rilancio.', 'details' => $e->getMessage()], 500);
+        }
+    }
 }

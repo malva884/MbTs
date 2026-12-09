@@ -321,6 +321,8 @@ Route::group(['prefix' => 'qt', 'middleware' => 'auth:sanctum'], function () {
         Route::post('/toggle-suspend', [QtValidationController::class, 'toggleSuspend']);
         Route::get('/list-pdf-files', [QtValidationController::class, 'listQualityPdfFiles']);
         Route::post('/test-process-pdf', [QtValidationController::class, 'testProcessPdf']);
+        Route::get('/pending-files', [QtValidationController::class, 'getPendingFiles']);
+        Route::post('/retry-pending-file', [QtValidationController::class, 'retryPendingFile']);
     });
 
 });

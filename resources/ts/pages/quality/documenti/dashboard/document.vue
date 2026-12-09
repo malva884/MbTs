@@ -60,6 +60,18 @@ const commessaDialog = ref(false)
 const commessaDetails = ref<any>(null)
 const isLoadingCommessa = ref(false)
 
+// Dialog file in pending su Drive (commessa mancante / non riconosciuti)
+const pendingDialog = ref(false)
+const pendingTab = ref<'missing_workflow' | 'not_recognized'>('missing_workflow')
+const pendingLoading = ref(false)
+const pendingFiles = ref<{ missing_workflow: any[]; not_recognized: any[] }>({ missing_workflow: [], not_recognized: [] })
+const retryingPaths = ref<string[]>([])
+const isRetryingAll = ref(false)
+
+const pendingTotal = computed(() =>
+  (pendingFiles.value.missing_workflow?.length || 0) + (pendingFiles.value.not_recognized?.length || 0)
+)
+
 const statoOptions = [
   { text: 'Da Fare', value: 'DA-FARE' },
   { text: 'Da Verificare', value: 'DA-VERIFICARE' },
@@ -353,6 +365,72 @@ const toggleSuspend = async (item: any) => {
   }
 }
 
+const loadPendingFiles = async () => {
+  pendingLoading.value = true
+  try {
+    const result = await $api<any>('/qt/document/pending-files', { method: 'GET' })
+    pendingFiles.value = result?.files || { missing_workflow: [], not_recognized: [] }
+  } catch (error) {
+    console.error('Errore caricamento file pending', error)
+    showSnackbar('Errore nel caricamento dei file in pending.', 'error')
+  } finally {
+    pendingLoading.value = false
+  }
+}
+
+const openPendingDialog = async () => {
+  pendingDialog.value = true
+  if (pendingFiles.value.missing_workflow.length === 0 && pendingFiles.value.not_recognized.length > 0) {
+    pendingTab.value = 'not_recognized'
+  }
+  await loadPendingFiles()
+}
+
+const retryPendingFile = async (file: any, type: 'missing_workflow' | 'not_recognized') => {
+  if (retryingPaths.value.includes(file.path)) return
+  retryingPaths.value.push(file.path)
+  try {
+    const result = await $api<any>('/qt/document/retry-pending-file', {
+      method: 'POST',
+      body: { path: file.path, type },
+    })
+    showSnackbar(result?.message || 'Elaborazione rilanciata.')
+    // Il file è stato spostato in processing: rimuovilo dalla lista pending
+    pendingFiles.value[type] = pendingFiles.value[type].filter((f: any) => f.path !== file.path)
+  } catch (error: any) {
+    console.error('Errore rilancio file pending', error)
+    showSnackbar(error?.data?.error || 'Errore durante il rilancio del file.', 'error')
+  } finally {
+    retryingPaths.value = retryingPaths.value.filter(p => p !== file.path)
+  }
+}
+
+const retryAllPending = async (type: 'missing_workflow' | 'not_recognized') => {
+  const files = pendingFiles.value[type] || []
+  if (files.length === 0) return
+
+  isRetryingAll.value = true
+  let ok = 0
+  let ko = 0
+  for (const file of [...files]) {
+    try {
+      await $api<any>('/qt/document/retry-pending-file', {
+        method: 'POST',
+        body: { path: file.path, type },
+      })
+      pendingFiles.value[type] = pendingFiles.value[type].filter((f: any) => f.path !== file.path)
+      ok++
+    } catch {
+      ko++
+    }
+  }
+  isRetryingAll.value = false
+  showSnackbar(
+    ko === 0 ? `${ok} file rilanciati con successo.` : `${ok} file rilanciati, ${ko} errori.`,
+    ko === 0 ? 'success' : 'warning'
+  )
+}
+
 const openCommessaDetails = async (riferimento: string) => {
   if (!riferimento) return
   isLoadingCommessa.value = true
@@ -372,7 +450,10 @@ const openCommessaDetails = async (riferimento: string) => {
   }
 }
 
-onMounted(loadItems)
+onMounted(() => {
+  loadItems()
+  loadPendingFiles()
+})
 onUnmounted(() => { if (autoRefreshTimer) clearInterval(autoRefreshTimer) })
 </script>
 
@@ -406,6 +487,23 @@ onUnmounted(() => { if (autoRefreshTimer) clearInterval(autoRefreshTimer) })
           >
             {{ praticheSospese }} Sospese
           </VChip>
+          <VBtn
+            variant="tonal"
+            :color="pendingTotal > 0 ? 'error' : 'secondary'"
+            size="small"
+            prepend-icon="tabler-file-alert"
+            title="File in pending su Drive (commessa mancante o non riconosciuti)"
+            @click="openPendingDialog"
+          >
+            Pending
+            <VBadge
+              v-if="pendingTotal > 0"
+              :content="pendingTotal"
+              color="error"
+              inline
+              class="ml-1"
+            />
+          </VBtn>
           <VBtn
             :loading="isBulkPrinting"
             :disabled="selectedDdcIds.length === 0"
@@ -752,6 +850,180 @@ onUnmounted(() => { if (autoRefreshTimer) clearInterval(autoRefreshTimer) })
     </VCard>
   </VDialog>
 
+  <VDialog v-model="pendingDialog" max-width="720px" overlay-opacity="0.2">
+    <VCard variant="flat" class="border pa-4 rounded-xl">
+      <VCardTitle class="text-h6 font-weight-bold px-0 pt-0 d-flex align-center">
+        <VIcon icon="tabler-file-alert" class="mr-2 text-warning" size="22" />
+        File in Pending su Drive
+        <VSpacer />
+        <VBtn
+          icon="tabler-refresh"
+          variant="text"
+          density="comfortable"
+          size="small"
+          color="secondary"
+          :loading="pendingLoading"
+          title="Ricarica lista"
+          @click="loadPendingFiles"
+        />
+        <VBtn icon="tabler-x" variant="text" density="comfortable" size="small" color="secondary" @click="pendingDialog = false" />
+      </VCardTitle>
+
+      <VCardText class="px-0 py-3">
+        <VProgressLinear v-if="pendingLoading" indeterminate color="primary" class="mb-4" />
+
+        <VTabs v-model="pendingTab" density="compact" color="primary" class="mb-4">
+          <VTab value="missing_workflow">
+            <VIcon icon="tabler-briefcase" size="16" class="mr-1" />
+            Commessa mancante
+            <VChip size="x-small" variant="tonal" color="warning" class="ml-2">{{ pendingFiles.missing_workflow.length }}</VChip>
+          </VTab>
+          <VTab value="not_recognized">
+            <VIcon icon="tabler-file-unknown" size="16" class="mr-1" />
+            Non riconosciuti
+            <VChip size="x-small" variant="tonal" color="error" class="ml-2">{{ pendingFiles.not_recognized.length }}</VChip>
+          </VTab>
+        </VTabs>
+
+        <VWindow v-model="pendingTab">
+          <VWindowItem value="missing_workflow">
+            <p class="text-xs text-muted mb-3">
+              DDT riconosciuti ma la commessa non esisteva al momento dell'elaborazione.
+              Quando la spunta è verde la commessa è stata creata e il file può essere rilanciato.
+            </p>
+            <div v-if="pendingFiles.missing_workflow.length > 0" class="d-flex justify-end mb-2">
+              <VBtn
+                size="small"
+                variant="tonal"
+                color="primary"
+                prepend-icon="tabler-player-play"
+                :loading="isRetryingAll"
+                @click="retryAllPending('missing_workflow')"
+              >
+                Rilancia tutti
+              </VBtn>
+            </div>
+            <VList density="compact" class="py-0 pending-list">
+              <VListItem v-for="file in pendingFiles.missing_workflow" :key="file.path" class="px-0">
+                <template #prepend>
+                  <VIcon icon="tabler-file-text" size="16" class="text-muted mr-2" />
+                </template>
+                <VListItemTitle class="text-sm">{{ file.name }}</VListItemTitle>
+                <VListItemSubtitle class="text-xs">
+                  DDT {{ file.ddt }}
+                  <span v-if="file.commessa"> · Commessa {{ file.commessa }}</span>
+                </VListItemSubtitle>
+                <template #append>
+                  <VChip
+                    v-if="file.already_processed"
+                    size="x-small"
+                    variant="tonal"
+                    color="info"
+                    class="mr-2"
+                    title="Questo DDT risulta già registrato come documento: il rilancio lo sostituirebbe"
+                  >
+                    <VIcon icon="tabler-file-check" size="12" class="mr-1" />
+                    Già registrato
+                  </VChip>
+                  <VChip
+                    v-else-if="file.commessa_ready === true"
+                    size="x-small"
+                    variant="tonal"
+                    color="success"
+                    class="mr-2"
+                    title="La commessa esiste: il file può essere processato"
+                  >
+                    <VIcon icon="tabler-check" size="12" class="mr-1" />
+                    Pronto
+                  </VChip>
+                  <VChip
+                    v-else-if="file.commessa_ready === false"
+                    size="x-small"
+                    variant="tonal"
+                    color="warning"
+                    class="mr-2"
+                    title="La commessa non è ancora stata creata"
+                  >
+                    <VIcon icon="tabler-clock" size="12" class="mr-1" />
+                    In attesa
+                  </VChip>
+                  <VChip
+                    v-else
+                    size="x-small"
+                    variant="tonal"
+                    color="secondary"
+                    class="mr-2"
+                    title="Commessa non determinabile dal nome file"
+                  >
+                    <VIcon icon="tabler-question-mark" size="12" class="mr-1" />
+                    Sconosciuta
+                  </VChip>
+                  <VBtn
+                    size="x-small"
+                    variant="tonal"
+                    :color="file.commessa_ready === true ? 'success' : 'warning'"
+                    prepend-icon="tabler-refresh"
+                    :loading="retryingPaths.includes(file.path)"
+                    :disabled="isRetryingAll"
+                    @click="retryPendingFile(file, 'missing_workflow')"
+                  >
+                    Rilancia
+                  </VBtn>
+                </template>
+              </VListItem>
+            </VList>
+            <div v-if="pendingFiles.missing_workflow.length === 0" class="text-sm text-muted text-center py-4">
+              Nessun file in attesa di commessa.
+            </div>
+          </VWindowItem>
+
+          <VWindowItem value="not_recognized">
+            <p class="text-xs text-muted mb-3">
+              File scartati dall'analisi automatica (nessun DDT valido trovato).
+              Il rilancio li rimette in coda per una nuova analisi.
+            </p>
+            <div v-if="pendingFiles.not_recognized.length > 0" class="d-flex justify-end mb-2">
+              <VBtn
+                size="small"
+                variant="tonal"
+                color="primary"
+                prepend-icon="tabler-player-play"
+                :loading="isRetryingAll"
+                @click="retryAllPending('not_recognized')"
+              >
+                Rilancia tutti
+              </VBtn>
+            </div>
+            <VList density="compact" class="py-0 pending-list">
+              <VListItem v-for="file in pendingFiles.not_recognized" :key="file.path" class="px-0">
+                <template #prepend>
+                  <VIcon icon="tabler-file-unknown" size="16" class="text-muted mr-2" />
+                </template>
+                <VListItemTitle class="text-sm">{{ file.name }}</VListItemTitle>
+                <template #append>
+                  <VBtn
+                    size="x-small"
+                    variant="tonal"
+                    color="error"
+                    prepend-icon="tabler-refresh"
+                    :loading="retryingPaths.includes(file.path)"
+                    :disabled="isRetryingAll"
+                    @click="retryPendingFile(file, 'not_recognized')"
+                  >
+                    Rilancia
+                  </VBtn>
+                </template>
+              </VListItem>
+            </VList>
+            <div v-if="pendingFiles.not_recognized.length === 0" class="text-sm text-muted text-center py-4">
+              Nessun file non riconosciuto.
+            </div>
+          </VWindowItem>
+        </VWindow>
+      </VCardText>
+    </VCard>
+  </VDialog>
+
   <VDialog v-model="dialogs.approve" max-width="400px" overlay-opacity="0.2">
     <VCard variant="flat" class="border pa-4 rounded-xl">
       <VCardTitle class="text-h6 font-weight-bold px-0 pt-0">Avanzamento Fase</VCardTitle>
@@ -839,6 +1111,10 @@ onUnmounted(() => { if (autoRefreshTimer) clearInterval(autoRefreshTimer) })
 .approved-done {
   background-color: rgba(var(--v-theme-on-surface), 0.04) !important;
   color: rgba(var(--v-theme-on-surface), 0.26) !important;
+}
+.pending-list {
+  max-height: 340px;
+  overflow-y: auto;
 }
 .shadow-sm {
   box-shadow: 0 2px 4px rgba(0,0,0,0.08) !important;

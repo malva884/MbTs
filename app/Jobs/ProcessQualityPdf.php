@@ -208,7 +208,10 @@ class ProcessQualityPdf implements ShouldQueue, ShouldBeUnique
                             $disk->makeDirectory($pendingFolder);
                         }
 
-                        $pendingFile = $pendingFolder . $nomeFileValido;
+                        // Nome con commessa embedded ({ddt}__{commessa}.pdf): permette alla
+                        // dashboard di verificare se la commessa e' stata creata senza
+                        // dover rianalizzare il PDF
+                        $pendingFile = $pendingFolder . $gruppo['ddt'] . '__' . $gruppo['commessa'] . '.pdf';
 
                         // Salva/sovrascrive il file singolo in DDT/pending_workflow
                         $disk->put($pendingFile, file_get_contents($percorsoSalvataggioValido));

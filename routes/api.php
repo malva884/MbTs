@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdvisoryHeadController;
+use App\Http\Controllers\AiBusinessRuleController;
 use App\Http\Controllers\admin\PermissionController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\AuthController;
@@ -72,6 +73,7 @@ use App\Http\Controllers\QtSupplierCertificationController;
 use App\Http\Controllers\QtSupplierController;
 use App\Http\Controllers\QtTypeTestController;
 use App\Http\Controllers\QtValidationController;
+use App\Http\Controllers\RpOeeController;
 use App\Http\Controllers\RpRegisterActivityController;
 use App\Http\Controllers\RpRegisterLogController;
 use App\Http\Controllers\SpDdtController;
@@ -443,12 +445,32 @@ Route::group(['prefix' => 'production', 'middleware' => 'auth:sanctum'], functio
         Route::get('scarti', [PerformanceController::class, 'scarti']);
     });
 
+    Route::group(['prefix' => 'report', 'middleware' => 'auth:sanctum'], function () {
+        Route::get('config', [RpOeeController::class, 'config']);
+        Route::get('availability', [RpOeeController::class, 'availability']);
+        Route::post('availability/{id}', [RpOeeController::class, 'updateAvailability']);
+        Route::get('departments', [RpOeeController::class, 'departments']);
+        Route::post('departments/{id}', [RpOeeController::class, 'updateDepartment']);
+        Route::get('kms', [RpOeeController::class, 'kms']);
+        Route::post('kms/{id}', [RpOeeController::class, 'updateKm']);
+        Route::get('chart/department', [RpOeeController::class, 'chartDepartment']);
+        Route::get('chart/department-rate', [RpOeeController::class, 'chartDepartmentRate']);
+        Route::get('chart/plant', [RpOeeController::class, 'chartPlant']);
+        Route::get('chart/target', [RpOeeController::class, 'chartTarget']);
+    });
+
     Route::group(['prefix' => 'ai', 'middleware' => 'auth:sanctum'], function () {
         Route::post('agent/message', [GeminiAgentChatController::class, 'message']);
         Route::post('agent/stream', [GeminiAgentChatController::class, 'stream']);
         Route::get('analysis', [GeminiController::class, 'analyzeProduction']);
         Route::post('chat', [GeminiController::class, 'chat']);
         Route::get('predictions', [GeminiController::class, 'predictions']);
+
+        // Regole business AI: glossario dinamico iniettato nel prompt dell'agente
+        Route::get('rules/list', [AiBusinessRuleController::class, 'list']);
+        Route::post('rules/store', [AiBusinessRuleController::class, 'store']);
+        Route::post('rules/update/{id}', [AiBusinessRuleController::class, 'update']);
+        Route::delete('rules/destroy/{id}', [AiBusinessRuleController::class, 'destroy']);
         Route::get('kpi-charts', [GeminiController::class, 'kpiCharts']);
         Route::get('alerts', [GeminiController::class, 'alerts']);
         Route::get('comparative', [GeminiController::class, 'comparative']);

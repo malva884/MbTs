@@ -232,6 +232,12 @@ export default {
     action: 'report' as const,
     subject: 'Produzione-Interscambio' as const,
   },
+
+  // Report OEE (porting modulo report OLF)
+  production_create: {
+    action: 'create' as const,
+    subject: 'Produzione' as const,
+  },
   cavi_list: {
     action: 'list' as const,
     subject: 'Cavi' as const,
@@ -631,6 +637,20 @@ export default {
   ai_chat_read: {
     action: 'read' as const,
     subject: 'Ai-Chat' as const,
+  },
+
+  // Ai Rules
+  ai_rules_list: {
+    action: 'list' as const,
+    subject: 'Ai-Rules' as const,
+  },
+  ai_rules_edit: {
+    action: 'edit' as const,
+    subject: 'Ai-Rules' as const,
+  },
+  ai_rules_deleted: {
+    action: 'deleted' as const,
+    subject: 'Ai-Rules' as const,
   },
 
   test: {

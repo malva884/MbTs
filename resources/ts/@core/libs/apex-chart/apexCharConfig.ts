@@ -1203,7 +1203,7 @@ export const getLineBubleChartCustomConfig = (themeColors: ThemeInstance['themes
 }
 
 export const getColumnChartCustomConfig = (themeColors: ThemeInstance['themes']['value']['colors']) => {
-  const { themeBorderColor, themeDisabledTextColor } = colorVariables(themeColors)
+  const { themeBorderColor, themeDisabledTextColor, themeSecondaryTextColor } = colorVariables(themeColors)
 
   return {
     plotOptions: {
@@ -1231,10 +1231,10 @@ export const getColumnChartCustomConfig = (themeColors: ThemeInstance['themes'][
       position: 'button',
       labels: {
         style: {
-          colors: '#b6b6b6',
+          colors: themeSecondaryTextColor,
           fontSize: '12px',
           fontFamily: 'Helvetica, Arial, sans-serif',
-          fontWeight: 400,
+          fontWeight: 500,
           cssClass: 'apexcharts-xaxis-label',
         },
       },
@@ -1270,6 +1270,19 @@ export const getColumnChartCustomConfig = (themeColors: ThemeInstance['themes'][
       },
       labels: {
         show: false,
+        formatter(val: number) {
+          return `${val} %`
+        },
+      },
+    },
+    legend: {
+      labels: {
+        colors: themeSecondaryTextColor,
+      },
+    },
+    tooltip: {
+      theme: 'dark',
+      y: {
         formatter(val: number) {
           return `${val} %`
         },

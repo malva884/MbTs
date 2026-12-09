@@ -179,16 +179,16 @@ class KpiController extends Controller
             $result['ofc_scarp_top_data'] = '';
         }
 
-        $ftrOtticoMese = DB::connection('mysql_old')->table('report_ftrs')
-            ->select(DB::raw('SUM(value) as ftr'))
+        $ftrOtticoMese = DB::table('rp_oee_departments')
+            ->select(DB::raw('SUM(ftr) as ftr'))
             ->where('year',$anno)
             ->where('month',$mese)
             ->where('reference','<>','coloring')
             ->orderBy('ftr','desc')
             ->first();
 
-        $ftrOtticoTopUno = DB::connection('mysql_old')->table('report_ftrs')
-            ->select('year','month',DB::raw('SUM(value) as ftr'))
+        $ftrOtticoTopUno = DB::table('rp_oee_departments')
+            ->select('year','month',DB::raw('SUM(ftr) as ftr'))
             ->where('year',$annoDa)
             ->where('month','>=',$meseDa)
             ->where('reference','<>','coloring')
@@ -196,8 +196,8 @@ class KpiController extends Controller
             ->groupBy('month')
             ->first();
 
-        $ftrOtticoTopDue = DB::connection('mysql_old')->table('report_ftrs')
-            ->select('year','month',DB::raw('SUM(value) as ftr'))
+        $ftrOtticoTopDue = DB::table('rp_oee_departments')
+            ->select('year','month',DB::raw('SUM(ftr) as ftr'))
             ->where('year',$annoA)
             ->where('month','<=',$meseA)
             ->where('reference','<>','coloring')
@@ -241,20 +241,18 @@ class KpiController extends Controller
         $result['cc_ckm_employee_cost_month'] = (empty($rame_ckm_cost_month->cc_cmk_employee) ? '-':$rame_ckm_cost_month->cc_cmk_employee);
         $result['cc_fatturato_ckm_employee_cost_month'] = (empty($fatturato_rame_ckm_employee_cost_top->valore) ? '-':round($fatturato_rame_ckm_employee_cost_top->valore,0));
 
-        $ottico_run_time_uno = DB::connection('mysql_old')->table('report_run_times')
-            ->select('value', 'report_reference','month','year')
+        $ottico_run_time_uno = DB::table('rp_oee_departments')
+            ->select('performance_rate as value', 'reference as report_reference','month','year')
             ->where('year','=',$annoDa)
             ->where('month','>=',$meseDa)
-            ->whereNull('machinery')
-            ->where('report_reference','<>','coloring')
+            ->where('reference','<>','coloring')
             ->get();
 
-        $ottico_run_time_due = DB::connection('mysql_old')->table('report_run_times')
-            ->select('value', 'report_reference','month','year')
+        $ottico_run_time_due = DB::table('rp_oee_departments')
+            ->select('performance_rate as value', 'reference as report_reference','month','year')
             ->where('year','=',$annoA)
             ->where('month','<=',$meseA)
-            ->whereNull('machinery')
-            ->where('report_reference','<>','coloring')
+            ->where('reference','<>','coloring')
             ->get();
 
         foreach ($ottico_run_time_uno as $t)
@@ -266,21 +264,22 @@ class KpiController extends Controller
 
         $oee = [];
         foreach ($ottico_run_time as $row){
-            $ftr = DB::connection('mysql_old')->table('report_ftrs')
-                ->select('value', 'reference','month','year')
+            $ftr = DB::table('rp_oee_departments')
+                ->select('ftr as value', 'reference','month','year')
                 ->where('reference',$row['report_reference'] )
                 ->where('year','=',$row['year'])
                 ->where('month','=',$row['month'])
                 ->first();
-            $eff = DB::connection('mysql_old')->table('report_team_av_totals')
-                ->select(DB::raw('SUM(value) as value'), 'reference','month','year')
+            $eff = DB::table('rp_oee_availability')
+                ->select(DB::raw('AVG(av) as value'), 'reference','month','year')
                 ->where('reference',$row['report_reference'] )
                 ->where('year','=',$row['year'])
                 ->where('month','=',$row['month'])
+                ->whereNotNull('av')
                 ->groupBy(['reference','month'])
                 ->first();
 
-            $oee[$row['month'].'-'.$row['year']][$row['report_reference']] = round(($row['value'] * $ftr->value * round($eff->value / 3,1)) / 10000,2);
+            $oee[$row['month'].'-'.$row['year']][$row['report_reference']] = round(($row['value'] * ($ftr->value ?? 0) * round(($eff->value ?? 0),1)) / 10000,2);
         }
 
         $result['ofc_oee_top'] = '-';
@@ -413,7 +412,7 @@ class KpiController extends Controller
     {
         if($range){
             if($columnDue){
-                $uno = DB::connection('mysql_old')->table('plant_costs')
+                $uno = DB::table('plant_costs')
                     ->select(DB::raw('SUM('.$column.' + '.$columnDue.') as '.$column), 'month','year','id')
                     ->where($column,'>', 0)
                     ->where('year',$annoDa)
@@ -421,7 +420,7 @@ class KpiController extends Controller
                     ->orderBy($column,$order)
                     ->first();
 
-                $due = DB::connection('mysql_old')->table('plant_costs')
+                $due = DB::table('plant_costs')
                     ->select(DB::raw('SUM('.$column.' + '.$columnDue.') as '.$column),'month','year','id')
                     ->where($column,'>', 0)
                     ->where('year',$annoA)
@@ -430,7 +429,7 @@ class KpiController extends Controller
                     ->first();
 
             }else{
-                $uno = DB::connection('mysql_old')->table('plant_costs')
+                $uno = DB::table('plant_costs')
                     ->select($column, 'month','year','id')
                     ->where($column,'>', 0)
                     ->where('year',$annoDa)
@@ -438,7 +437,7 @@ class KpiController extends Controller
                     ->orderBy($column,$order)
                     ->first();
 
-                $due = DB::connection('mysql_old')->table('plant_costs')
+                $due = DB::table('plant_costs')
                     ->select($column,'month','year','id')
                     ->where($column,'>', 0)
                     ->where('year',$annoA)
@@ -460,7 +459,7 @@ class KpiController extends Controller
             return $due;
         }else{
             if(!$columnDue){
-                $obj = DB::connection('mysql_old')->table('plant_costs')
+                $obj = DB::table('plant_costs')
                     ->select($column,'month','year','id')
                     ->where('year',$annoDa)
                     ->where('month', $meseDa)
@@ -468,7 +467,7 @@ class KpiController extends Controller
                     ->first();
             }
             else{
-                $obj = DB::connection('mysql_old')->table('plant_costs')
+                $obj = DB::table('plant_costs')
                     ->select(DB::raw('SUM('.$column.' + '.$columnDue.') as '.$column),'month','year','id')
                     ->where('year',$annoDa)
                     ->where('month', $meseDa)

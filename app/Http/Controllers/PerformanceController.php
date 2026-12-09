@@ -25,18 +25,18 @@ class PerformanceController extends Controller
         $data[2] = explode("-", $periodo[1]);
 
         if ($data[1][0] == $data[2][0]) {
-            $resultUno = DB::connection('mysql_old')->table('plant_costs')
+            $resultUno = DB::table('plant_costs')
                 ->where('year', $data[1][0])
                 ->where('month', '>=', $data[1][1])
                 ->where('month', '<=', $data[2][1])
                 ->get();
         } else {
-            $resultUno = DB::connection('mysql_old')->table('plant_costs')
+            $resultUno = DB::table('plant_costs')
                 ->where('year', $data[1][0])
                 ->where('month', '>=', $data[1][1])
                 ->get();
 
-            $resultDue = DB::connection('mysql_old')->table('plant_costs')
+            $resultDue = DB::table('plant_costs')
                 ->where('year', $data[2][0])
                 ->where('month', '<=', $data[2][1])
                 ->get();
@@ -615,7 +615,7 @@ class PerformanceController extends Controller
 
             $productionOfc = Gp::totaleDatiProduzione('sf', [$anno . '.' . $m . '-01', $anno . '.' . $m . '-' . $ultimoGiorno]);
             $productionCc = Gp::totaleDatiProduzione('f', [$anno . '.' . $m . '-01', $anno . '.' . $m . '-' . $ultimoGiorno]);
-			$kg = DB::connection('mysql_old')->table('plant_costs')
+			$kg = DB::table('plant_costs')
                 ->select('*')
                 ->where('year', $anno)
                 ->where('month', $m)
@@ -796,7 +796,7 @@ class PerformanceController extends Controller
 
         $categoryes = [];
 
-        $objs = DB::connection('mysql_old')->table('plant_costs')
+        $objs = DB::table('plant_costs')
             ->select('cc_kg', 'cc_ckm_production', 'year', 'month')
             ->whereBetween('data_creazione', [$dateStart, $annoAnd . '-' . $meseAnd . '-' . $ultimoGiorno])
             ->orderBy('year')
@@ -989,60 +989,36 @@ class PerformanceController extends Controller
                 'buffering' => 0.0,
                 'stranding' => 0.0];
 
-            $ftrObj = DB::connection('mysql_old')->table('report_ftrs')
+            // ftr e performance rate per reparto dalle nuove tabelle locali
+            $deptRows = DB::table('rp_oee_departments')
                 ->where('month', '=', $mese)
                 ->where('year', '=', $anno)
                 ->where('reference', '<>', 'coloring')
                 ->orderBy('reference')
                 ->get();
 
+            $performance = [];
+            foreach ($deptRows as $dept) {
+                $total_oee[$dept->reference] = $dept->ftr ?? 0;
+                $performance[$dept->reference] = $dept->performance_rate ?? 0;
+            }
 
-            foreach ($ftrObj as $ftr)
-                $total_oee[$ftr->reference] = $ftr->value;
-
-
-            $runTime = DB::connection('mysql_old')->table('report_run_times')
-                ->select('*')
+            // media availability per reparto (ex report_team_av_totals)
+            $avRows = DB::table('rp_oee_availability')
+                ->select('reference', DB::raw('AVG(av) as value'))
                 ->where('month', '=', $mese)
                 ->where('year', '=', $anno)
-                ->where('report_reference', '<>', 'coloring')
-                ->whereNull('machinery')
-                ->orderBy('report_reference')
+                ->where('reference', '<>', 'coloring')
+                ->whereNotNull('av')
+                ->groupBy('reference')
                 ->get();
 
-            $teams = DB::connection('mysql_old')->table('report_teams')->get();
-            $calAv = [];
-            $ref = [];
-            foreach ($teams as $team) {
-                $totalAvTream = DB::connection('mysql_old')->table('report_team_av_totals')
-                    ->select('*')
-                    ->where('month', '=', $mese)
-                    ->where('year', '=', $anno)
-                    ->where('team', '=', $team->id)
-                    ->where('reference', '<>', 'coloring')
-                    ->orderBy('reference')->get();
-
-                foreach ($totalAvTream as $avTeam) {
-                    $ref[$avTeam->reference] = $avTeam->reference;
-                    if (empty($calAv[$avTeam->reference])) {
-                        $calAv[$avTeam->reference]['val'] = 0.0;
-                        $calAv[$avTeam->reference]['n'] = 0;
-                    }
-
-                    $calAv[$avTeam->reference]['n'] = $calAv[$avTeam->reference]['n'] + 1;
-                    $calAv[$avTeam->reference]['val'] += $avTeam->value;
-                }
+            foreach ($avRows as $avTeam) {
+                $total_oee[$avTeam->reference] = round($total_oee[$avTeam->reference] * $avTeam->value, 1);
             }
 
-            $i = 0;
-            ksort($ref);
-            foreach ($ref as $t) {
-                $tot_temp = round($calAv[$t]['val'] / $calAv[$t]['n'], 1);
-                $total_oee[$t] = round($total_oee[$t] * $tot_temp, 1);
-            }
-
-            foreach ($runTime as $row)
-                $total_oee[$row->report_reference] = round($total_oee[$row->report_reference] * $row->value, 1);
+            foreach ($performance as $reference => $value)
+                $total_oee[$reference] = round($total_oee[$reference] * $value, 1);
 
 
 
@@ -1266,7 +1242,7 @@ class PerformanceController extends Controller
         $productionOfc = Gp::totaleDatiProduzione('sf', [$periodoDa . '-01', $periodoA . '-' . $ultimoGiorno]);
         $productionCc = Gp::totaleDatiProduzione('f', [$periodoDa . '-01', $periodoA . '-' . $ultimoGiorno]);
 
-        $powers = DB::connection('mysql_old')->table('plant_costs')
+        $powers = DB::table('plant_costs')
             ->select(
                 DB::raw("CONCAT( Year(data_creazione),'-',MONTH(data_creazione)) AS Periodo"),
                 DB::raw("SUM(of_eletric_power + of_utility_cost) AS of_eletric_power"),
@@ -1370,7 +1346,7 @@ class PerformanceController extends Controller
         $mese = (new Carbon($request->periodo))->subMonths(0)->format('m');
 
 
-        $annoCorrente = DB::connection('mysql_old')->table('plant_costs')
+        $annoCorrente = DB::table('plant_costs')
             ->select(
                 DB::raw("CONCAT( Year(data_creazione),'-',MONTH(data_creazione)) AS Periodo"),
                 'of_manpower_cost_op','cc_manpower_cost_op','of_manpower_cost_sup',
@@ -1395,7 +1371,7 @@ class PerformanceController extends Controller
                 $quadrimestre = "Errore";
             }
 
-            $tmp = DB::connection('mysql_old')->table('plant_costs')
+            $tmp = DB::table('plant_costs')
                 ->select(
                     DB::raw("CONCAT( Year(data_creazione),'-',MONTH(data_creazione)) AS Periodo"),
                     'data_creazione','of_manpower_cost_op','cc_manpower_cost_op','of_manpower_cost_sup',

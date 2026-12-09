@@ -10,21 +10,45 @@ body .apexcharts-canvas {
   .apexcharts-tooltip {
     @include mixins.elevation(3);
 
-    border-color: rgba(var(--v-border-color), var(--v-border-opacity));
-    background: rgb(var(--v-theme-surface));
+    border-color: rgba(var(--v-border-color), var(--v-border-opacity)) !important;
 
     .apexcharts-tooltip-title {
-      border-color: rgba(var(--v-border-color), var(--v-border-opacity));
-      background: rgb(var(--v-theme-surface));
-      font-weight: 500;
+      border-color: rgba(var(--v-border-color), var(--v-border-opacity)) !important;
+      font-weight: 600;
     }
 
     &.apexcharts-theme-light {
-      color: rgba(var(--v-theme-on-background), var(--v-high-emphasis-opacity));
+      background: #ffffff !important;
+      color: #1e1e2d !important;
+
+      .apexcharts-tooltip-title {
+        background: #f1f1f4 !important;
+        color: #1e1e2d !important;
+      }
+
+      .apexcharts-tooltip-text-y-label,
+      .apexcharts-tooltip-text-y-value,
+      .apexcharts-tooltip-text-goals-value,
+      .apexcharts-tooltip-text-z-value {
+        color: #1e1e2d !important;
+      }
     }
 
     &.apexcharts-theme-dark {
-      color: white;
+      background: #2b2c40 !important;
+      color: #ffffff !important;
+
+      .apexcharts-tooltip-title {
+        background: #32344d !important;
+        color: #ffffff !important;
+      }
+
+      .apexcharts-tooltip-text-y-label,
+      .apexcharts-tooltip-text-y-value,
+      .apexcharts-tooltip-text-goals-value,
+      .apexcharts-tooltip-text-z-value {
+        color: #ffffff !important;
+      }
     }
 
     .apexcharts-tooltip-series-group:first-of-type {
@@ -94,6 +118,108 @@ body .apexcharts-canvas {
 
     @include layoutsMixins.rtl {
       margin-inline-end: 0.75rem !important;
+    }
+  }
+}
+
+body .apexcharts-tooltip {
+  &.apexcharts-theme-dark {
+    background: #2b2c40 !important;
+    color: #ffffff !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+
+    .apexcharts-tooltip-title {
+      background: #32344d !important;
+      color: #ffffff !important;
+      border-color: rgba(255, 255, 255, 0.12) !important;
+    }
+
+    .apexcharts-tooltip-text-y-label,
+    .apexcharts-tooltip-text-y-value {
+      color: #ffffff !important;
+    }
+  }
+
+  &.apexcharts-theme-light {
+    background: #ffffff !important;
+    color: #1e1e2d !important;
+    border-color: rgba(0, 0, 0, 0.12) !important;
+
+    .apexcharts-tooltip-title {
+      background: #f1f1f4 !important;
+      color: #1e1e2d !important;
+      border-color: rgba(0, 0, 0, 0.12) !important;
+    }
+
+    .apexcharts-tooltip-text-y-label,
+    .apexcharts-tooltip-text-y-value {
+      color: #1e1e2d !important;
+    }
+  }
+}
+
+// ApexCharts Toolbar & Dropdown Menu
+.apexcharts-toolbar {
+  z-index: 11;
+
+  .apexcharts-menu-icon,
+  .apexcharts-pan-icon,
+  .apexcharts-reset-icon,
+  .apexcharts-zoom-icon,
+  .apexcharts-zoomin-icon,
+  .apexcharts-zoomout-icon {
+    svg {
+      fill: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+
+      &:hover {
+        fill: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
+      }
+    }
+  }
+}
+
+.apexcharts-menu {
+  background: rgb(var(--v-theme-surface)) !important;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)) !important;
+  border-radius: 6px !important;
+  box-shadow: 0 4px 18px 0 rgba(0, 0, 0, 0.38) !important;
+  padding: 6px 0 !important;
+
+  .apexcharts-menu-item {
+    color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity)) !important;
+    padding: 6px 14px !important;
+    font-size: 0.8125rem !important;
+
+    &:hover {
+      background: rgba(var(--v-theme-on-surface), 0.08) !important;
+    }
+  }
+}
+
+.v-theme--dark .apexcharts-menu {
+  background: #2b2c40 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 4px 18px 0 rgba(0, 0, 0, 0.45) !important;
+
+  .apexcharts-menu-item {
+    color: #ffffff !important;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.08) !important;
+    }
+  }
+}
+
+.v-theme--light .apexcharts-menu {
+  background: #ffffff !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+  box-shadow: 0 4px 18px 0 rgba(0, 0, 0, 0.1) !important;
+
+  .apexcharts-menu-item {
+    color: #1e1e2d !important;
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.04) !important;
     }
   }
 }

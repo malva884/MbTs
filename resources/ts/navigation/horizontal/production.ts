@@ -177,25 +177,25 @@ export default [
           {
             title: 'Avanzamenti Produzione',
             to: 'production-gp-interscambio-produzione',
-            action: 'report',
+            action: 'admin',
             subject: 'Produzione-Interscambio',
           },
           {
             title: 'Fabbisogni',
             to: 'production-gp-interscambio-fabbisogni',
-            action: 'report',
+            action: 'admin',
             subject: 'Produzione-Interscambio',
           },
           {
             title: 'Prodotti',
             to: 'production-gp-interscambio-prodotti',
-            action: 'report',
+            action: 'admin',
             subject: 'Produzione-Interscambio',
           },
           {
             title: 'Ordini',
             to: 'production-gp-interscambio-ordini',
-            action: 'report',
+            action: 'admin',
             subject: 'Produzione-Interscambio',
           },
           {
@@ -219,6 +219,18 @@ export default [
         action: 'report',
         subject: 'Produzione-Business-Intelligence',
         children: [
+          {
+            title: 'Inserimento OEE',
+            to: 'production-report-create',
+            action: 'create',
+            subject: 'Produzione',
+          },
+          {
+            title: 'Grafici OEE',
+            to: 'production-report-show',
+            action: 'create',
+            subject: 'Produzione',
+          },
           {
             title: 'Dati Di Produzione',
             to: 'production-bi',

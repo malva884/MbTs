@@ -5,8 +5,8 @@ import ReportTargetCharts from '@/views/production/report/ReportTargetCharts.vue
 
 definePage({
   meta: {
-    action: 'create',
-    subject: 'Produzione',
+    action: 'read',
+    subject: 'Produzione-Report',
   },
 })
 

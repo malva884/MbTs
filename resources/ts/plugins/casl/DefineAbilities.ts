@@ -234,9 +234,13 @@ export default {
   },
 
   // Report OEE (porting modulo report OLF)
-  production_create: {
+  prod_report_create: {
     action: 'create' as const,
-    subject: 'Produzione' as const,
+    subject: 'Produzione-Report' as const,
+  },
+  prod_report_read: {
+    action: 'read' as const,
+    subject: 'Produzione-Report' as const,
   },
   cavi_list: {
     action: 'list' as const,

@@ -223,13 +223,13 @@ export default [
             title: 'Inserimento OEE',
             to: 'production-report-create',
             action: 'create',
-            subject: 'Produzione',
+            subject: 'Produzione-Report',
           },
           {
             title: 'Grafici OEE',
             to: 'production-report-show',
-            action: 'create',
-            subject: 'Produzione',
+            action: 'read',
+            subject: 'Produzione-Report',
           },
           {
             title: 'Dati Di Produzione',

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 definePage({
   meta: {
     action: 'create',
-    subject: 'Produzione',
+    subject: 'Produzione-Report',
   },
 })
 

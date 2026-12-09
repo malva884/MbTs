@@ -203,39 +203,30 @@ onMounted(async () => {
                       <thead>
                         <tr>
                           <th>Machine</th>
-                          <th>Team</th>
                           <th v-for="(w, i) in weekCols" :key="w" class="text-center">{{ i + 1 }}° Week</th>
                           <th class="text-center">Avarage</th>
                         </tr>
                       </thead>
                       <tbody>
-                        <template
-                          v-for="machine in config.departments[ref_].machines"
-                          :key="machine"
+                        <tr
+                          v-for="row in (rows[ref_] || [])"
+                          :key="row.id"
                         >
-                          <tr
-                            v-for="(row, idx) in (rows[ref_] || []).filter(r => r.machinery === machine)"
-                            :key="row.id"
-                          >
-                            <td v-if="idx === 0" :rowspan="config.teams.length" class="font-weight-bold">
-                              {{ machine }}
-                            </td>
-                            <td>{{ row.team }}</td>
-                            <td v-for="w in weekCols" :key="w" class="pa-1" style="width: 90px">
-                              <VTextField
-                                v-model="row[w]"
-                                type="number"
-                                density="compact"
-                                variant="plain"
-                                hide-details
-                                class="centered-input"
-                                @blur="saveRow(row)"
-                                @keyup.enter="saveRow(row)"
-                              />
-                            </td>
-                            <td class="text-center font-weight-bold">{{ row.av ?? '-' }}</td>
-                          </tr>
-                        </template>
+                          <td class="font-weight-bold">{{ row.machinery }}</td>
+                          <td v-for="w in weekCols" :key="w" class="pa-1" style="width: 90px">
+                            <VTextField
+                              v-model="row[w]"
+                              type="number"
+                              density="compact"
+                              variant="plain"
+                              hide-details
+                              class="centered-input"
+                              @blur="saveRow(row)"
+                              @keyup.enter="saveRow(row)"
+                            />
+                          </td>
+                          <td class="text-center font-weight-bold">{{ row.av ?? '-' }}</td>
+                        </tr>
                       </tbody>
                     </VTable>
                   </VCard>

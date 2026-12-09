@@ -36,40 +36,74 @@ class RpOeeController extends Controller
             ->where('month', $month)
             ->where('year', $year)
             ->orderBy('machinery')
-            ->orderBy('team')
             ->get();
 
         if ($rows->isEmpty())
             $rows = $this->seedAvailability($reference, $month, $year);
+        elseif ($rows->contains(fn ($r) => $r->team !== null))
+            $rows = $this->consolidateToMachines($reference, $month, $year);
 
         return response()->json(['objs' => $rows]);
     }
 
     /**
-     * Genera le righe del mese da config (macchine x team).
+     * Genera le righe del mese da config (una per macchina, availability
+     * non è più per turno).
      */
     private function seedAvailability(string $reference, int $month, int $year)
     {
-        $machines = config("report_oee.departments.{$reference}.machines", []);
-        $teams = config('report_oee.teams', []);
-
-        foreach ($machines as $machine) {
-            foreach ($teams as $team) {
-                RpOeeAvailability::firstOrCreate([
-                    'reference' => $reference,
-                    'machinery' => $machine,
-                    'team' => $team,
-                    'month' => $month,
-                    'year' => $year,
-                ]);
-            }
+        foreach (config("report_oee.departments.{$reference}.machines", []) as $machine) {
+            RpOeeAvailability::firstOrCreate([
+                'reference' => $reference,
+                'machinery' => $machine,
+                'team' => null,
+                'month' => $month,
+                'year' => $year,
+            ]);
         }
 
         return RpOeeAvailability::where('reference', $reference)
             ->where('month', $month)
             ->where('year', $year)
             ->orderBy('machinery')
-            ->orderBy('team')
+            ->get();
+    }
+
+    /**
+     * Consolida le righe storiche per-turno (team valorizzato) in una riga
+     * per macchina, mediando le settimane. Idempotente: gira solo se ci
+     * sono ancora righe con team.
+     */
+    private function consolidateToMachines(string $reference, int $month, int $year)
+    {
+        $rows = RpOeeAvailability::where('reference', $reference)
+            ->where('month', $month)
+            ->where('year', $year)
+            ->get();
+
+        foreach ($rows->groupBy('machinery') as $machine => $machineRows) {
+            $data = [];
+            foreach (['week_1', 'week_2', 'week_3', 'week_4', 'week_5', 'av'] as $field) {
+                $values = $machineRows->pluck($field)->filter(fn ($v) => $v !== null && (float) $v != 0);
+                $data[$field] = $values->count() ? round($values->avg(), 1) : null;
+            }
+
+            RpOeeAvailability::updateOrCreate(
+                ['reference' => $reference, 'machinery' => $machine, 'team' => null, 'month' => $month, 'year' => $year],
+                $data
+            );
+        }
+
+        RpOeeAvailability::where('reference', $reference)
+            ->where('month', $month)
+            ->where('year', $year)
+            ->whereNotNull('team')
+            ->delete();
+
+        return RpOeeAvailability::where('reference', $reference)
+            ->where('month', $month)
+            ->where('year', $year)
+            ->orderBy('machinery')
             ->get();
     }
 
@@ -194,9 +228,7 @@ class RpOeeController extends Controller
             ->where('month', $month)
             ->where('year', $year)
             ->whereNotNull('machinery')
-            ->whereNotNull('team')
             ->orderBy('machinery')
-            ->orderBy('team')
             ->get();
 
         $categories = $rows->pluck('machinery')->unique()->values();
@@ -218,20 +250,10 @@ class RpOeeController extends Controller
             $avData[] = count($avs) ? round(array_sum($avs) / count($avs), 1) : null;
         }
 
-        // eff% media per team
-        $categoriesTeam = $rows->pluck('team')->unique()->sort()->values();
-        $teamData = [];
-        foreach ($categoriesTeam as $team) {
-            $avs = $rows->where('team', $team)->pluck('av')->filter()->all();
-            $teamData[] = count($avs) ? round(array_sum($avs) / count($avs), 1) : null;
-        }
-
         return response()->json([
             'series' => $weekSeries,
             'categories' => $categories,
             'av' => ['name' => 'Eff %', 'data' => $avData],
-            'effTeam' => ['name' => 'Eff %', 'data' => $teamData],
-            'categoriesTeam' => $categoriesTeam,
         ]);
     }
 
@@ -274,7 +296,6 @@ class RpOeeController extends Controller
             ->where('year', $year)
             ->whereIn('reference', $references)
             ->whereNotNull('machinery')
-            ->whereNotNull('team')
             ->get();
 
         $deptRows = RpOeeDepartment::where('month', $month)
@@ -282,15 +303,6 @@ class RpOeeController extends Controller
             ->whereIn('reference', $references)
             ->get()
             ->keyBy('reference');
-
-        // Monthly Team Plant eff% Av: una barra per team
-        $teamCategories = [];
-        $teamData = [];
-        foreach (config('report_oee.teams') as $team) {
-            $teamCategories[] = "Team {$team}";
-            $avs = $rows->where('team', $team)->pluck('av')->filter();
-            $teamData[] = $avs->count() ? round($avs->avg(), 1) : null;
-        }
 
         // barre per reparto: runtime, eff avg, ftr, oee
         $deptCategories = array_values($deptLabels);
@@ -327,7 +339,6 @@ class RpOeeController extends Controller
         $ftrAvg = $deptCount ? $ftrSum / $deptCount : 0;
 
         return response()->json([
-            'team' => ['categories' => $teamCategories, 'data' => $teamData],
             'runtime' => ['categories' => $deptCategories, 'data' => $runtimeData],
             'eff' => [
                 'categories' => array_merge($deptCategories, ['Av']),

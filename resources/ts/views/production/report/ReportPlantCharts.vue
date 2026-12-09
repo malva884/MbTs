@@ -58,16 +58,13 @@ const fmtNum = (val: any) => {
 }
 
 // palette per barra come nel vecchio report
-const teamColorsList = ['#e91e63', '#9c27b0', '#9575cd', '#673ab7']
 const deptColorsList = ['#2196f3', '#00e59b', '#ffab00', '#ff5252']
 
-const teamConfig = ref<any>(baseColumnConfig(teamColorsList))
 const runtimeConfig = ref<any>(baseColumnConfig(deptColorsList))
 const effConfig = ref<any>(baseColumnConfig(deptColorsList))
 const ftrConfig = ref<any>(baseColumnConfig(deptColorsList))
 const oeeConfig = ref<any>(baseColumnConfig(deptColorsList))
 
-const teamSeries = ref<any[]>([])
 const runtimeSeries = ref<any[]>([])
 const effSeries = ref<any[]>([])
 const ftrSeries = ref<any[]>([])
@@ -93,7 +90,6 @@ const loadCharts = async () => {
       query: { periodo: props.periodo },
     }))
 
-    teamSeries.value = setChart(teamConfig, data.value?.team)
     runtimeSeries.value = setChart(runtimeConfig, data.value?.runtime, false)
     effSeries.value = setChart(effConfig, data.value?.eff)
     ftrSeries.value = setChart(ftrConfig, data.value?.ftr)
@@ -112,19 +108,7 @@ onMounted(loadCharts)
 
 <template>
   <VRow>
-    <VCol cols="12" md="4">
-      <VCard variant="outlined" class="h-100">
-        <div class="py-2.5 px-4 bg-header border-b d-flex align-center gap-2">
-          <VIcon icon="tabler-users" color="primary" size="18" />
-          <span class="text-caption font-weight-bold text-high-emphasis">Monthly Team Plant eff% Av</span>
-        </div>
-        <VCardText class="pa-2">
-          <VueApexCharts :key="key" type="bar" height="300" :options="teamConfig" :series="teamSeries" />
-        </VCardText>
-      </VCard>
-    </VCol>
-
-    <VCol cols="12" md="4">
+    <VCol cols="12" md="6">
       <VCard variant="outlined" class="h-100">
         <div class="py-2.5 px-4 bg-header border-b d-flex align-center gap-2">
           <VIcon icon="tabler-gauge" color="info" size="18" />
@@ -136,7 +120,7 @@ onMounted(loadCharts)
       </VCard>
     </VCol>
 
-    <VCol cols="12" md="4">
+    <VCol cols="12" md="6">
       <VCard variant="outlined" class="h-100">
         <div class="py-2.5 px-4 bg-header border-b d-flex align-center gap-2">
           <VIcon icon="tabler-chart-histogram" color="warning" size="18" />

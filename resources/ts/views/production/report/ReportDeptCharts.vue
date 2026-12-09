@@ -18,8 +18,6 @@ const loading = ref(false)
 const weekSeries = ref<any[]>([])
 const weekCategories = ref<string[]>([])
 const avSeries = ref<any[]>([])
-const teamSeries = ref<any[]>([])
-const teamCategories = ref<string[]>([])
 const rateSeries = ref<any[]>([])
 const rateCategories = ref<string[]>([])
 
@@ -43,7 +41,6 @@ const baseColumnConfig = () => {
 
 const weekConfig = ref<any>(baseColumnConfig())
 const avConfig = ref<any>(baseColumnConfig())
-const teamConfig = ref<any>(baseColumnConfig())
 const rateConfig = ref<any>(baseColumnConfig())
 
 // barre orizzontali per il performance rate (stile vecchio grafico run time)
@@ -57,7 +54,6 @@ rateConfig.value.plotOptions = {
 }
 rateConfig.value.colors = ['#00cfe8']
 avConfig.value.colors = ['#7367f0']
-teamConfig.value.colors = ['#28c76f']
 
 const fmtPct = (val: any) => {
   const n = Number(val)
@@ -67,7 +63,7 @@ const fmtPct = (val: any) => {
     : `${Math.round(n * 10) / 10} %`
 }
 
-for (const cfg of [weekConfig, avConfig, teamConfig, rateConfig]) {
+for (const cfg of [weekConfig, avConfig, rateConfig]) {
   cfg.value.dataLabels = {
     ...(cfg.value.dataLabels || {}),
     formatter: fmtPct,
@@ -142,14 +138,11 @@ const loadCharts = async () => {
 
     weekCategories.value = dept.value?.categories || []
     avSeries.value = dept.value?.av ? [dept.value.av] : []
-    teamSeries.value = dept.value?.effTeam ? [dept.value.effTeam] : []
-    teamCategories.value = dept.value?.categoriesTeam || []
     rateSeries.value = [{ name: 'Performance %', data: rate.value?.data || [] }]
     rateCategories.value = rate.value?.categories || []
 
     weekConfig.value.xaxis = { ...(weekConfig.value.xaxis || {}), categories: weekCategories.value }
     avConfig.value.xaxis = { ...(avConfig.value.xaxis || {}), categories: weekCategories.value }
-    teamConfig.value.xaxis = { ...(teamConfig.value.xaxis || {}), categories: teamCategories.value }
     rateConfig.value.xaxis = { ...(rateConfig.value.xaxis || {}), categories: rateCategories.value }
 
     key.value += 1
@@ -165,7 +158,7 @@ onMounted(loadCharts)
 
 <template>
   <VRow>
-    <VCol cols="12" md="6">
+    <VCol cols="12" md="4">
       <VCard variant="outlined" class="h-100">
         <div class="py-2.5 px-4 bg-header border-b d-flex align-center gap-2">
           <VIcon icon="tabler-chart-bar" color="primary" size="18" />
@@ -177,7 +170,7 @@ onMounted(loadCharts)
       </VCard>
     </VCol>
 
-    <VCol cols="12" md="6">
+    <VCol cols="12" md="4">
       <VCard variant="outlined" class="h-100">
         <div class="py-2.5 px-4 bg-header border-b d-flex align-center gap-2">
           <VIcon icon="tabler-chart-histogram" color="primary" size="18" />
@@ -189,19 +182,7 @@ onMounted(loadCharts)
       </VCard>
     </VCol>
 
-    <VCol cols="12" md="6">
-      <VCard variant="outlined" class="h-100">
-        <div class="py-2.5 px-4 bg-header border-b d-flex align-center gap-2">
-          <VIcon icon="tabler-users" color="success" size="18" />
-          <span class="text-caption font-weight-bold text-high-emphasis">{{ label }} — Eff% Team</span>
-        </div>
-        <VCardText class="pa-2">
-          <VueApexCharts :key="key" type="bar" height="320" :options="teamConfig" :series="teamSeries" />
-        </VCardText>
-      </VCard>
-    </VCol>
-
-    <VCol cols="12" md="6">
+    <VCol cols="12" md="4">
       <VCard variant="outlined" class="h-100">
         <div class="py-2.5 px-4 bg-header border-b d-flex align-center gap-2">
           <VIcon icon="tabler-gauge" color="info" size="18" />

@@ -24,7 +24,7 @@ class RpOeeAvailability extends Model
     {
         $weeks = array_filter([
             $this->week_1, $this->week_2, $this->week_3, $this->week_4, $this->week_5,
-        ], static fn ($v) => $v !== null);
+        ], static fn ($v) => $v !== null && (float) $v != 0);
 
         $this->av = count($weeks) > 0
             ? round(array_sum($weeks) / count($weeks), 1)

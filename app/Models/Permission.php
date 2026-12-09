@@ -44,6 +44,7 @@ class Permission extends OriginalPermission
         'Produzione-Performance'=>'prod.performance',
         'Produzione-Kpi'=>'prod.kpi',
         'Produzione-Magazzino'=>'prod.magazzino',
+        'Produzione-Report'=>'prod.report',
         'Qualita-Checker-Report'=>'qt.checker.report',
         'Qualita-Report-Rame'=>'qt.report.rame',
         'Qualita-Conformita'=>'qt.conformita',

@@ -103,7 +103,7 @@ const headers = computed(() => [
   { title: t('Table.Diametro'), key: 'diametro' },
   { title: t('Table.Data-Ultima-Modifica'), key: 'updated_at' }, 
   { title: t('Table.Disattivo'), key: 'disabled' },
-  { title: 'ACTIONS', key: 'actions', sortable: false },
+  { title: t('Label.Azioni'), key: 'actions', sortable: false },
 ])
 
 const save = async () => {
@@ -178,6 +178,7 @@ const editItem = (item: object) => {
 
   editedItem.value = { ...item }
   editedItem.value.disabled = editedItem.value.disabled === '1'
+  editedItem.value.updated_at = editedItem.value.updated_at ? String(editedItem.value.updated_at).substring(0, 10) : ''
   editDialog.value = true
 }
 
@@ -210,8 +211,8 @@ const formatDate = (dateStr: string) => {
         <div class="d-flex align-center gap-2">
           <VIcon icon="tabler-package" size="24" color="primary" />
           <div>
-            <div class="text-h6 font-weight-medium">Materiali</div>
-            <div class="text-caption text-medium-emphasis">{{ totalItems }} materiali in anagrafica</div>
+            <div class="text-h6 font-weight-medium">{{ $t('Label.Materiali') }}</div>
+            <div class="text-caption text-medium-emphasis">{{ $t('Label.Materiali-In-Anagrafica', { count: totalItems }) }}</div>
           </div>
         </div>
         <VBtn
@@ -223,7 +224,7 @@ const formatDate = (dateStr: string) => {
           class="px-3"
           @click="newItem"
         >
-          Nuovo Materiale
+          {{ $t('Button.Nuovo-Materiale') }}
         </VBtn>
       </VCardText>
       <VDivider />
@@ -232,8 +233,8 @@ const formatDate = (dateStr: string) => {
           <VCol cols="12" sm="4">
             <AppTextField
               v-model="materialeFilter"
-              label="Materiale"
-              placeholder="Materiale"
+              :label="$t('Label.Materiale')"
+              :placeholder="$t('Label.Materiale')"
               clearable
               clear-icon="tabler-x"
               prepend-inner-icon="tabler-search"
@@ -244,8 +245,8 @@ const formatDate = (dateStr: string) => {
           <VCol cols="12" sm="4">
             <AppTextField
               v-model="descrizioneFilter"
-              label="Descrizione"
-              placeholder="Descrizione"
+              :label="$t('Label.Descrizione')"
+              :placeholder="$t('Label.Descrizione')"
               clearable
               clear-icon="tabler-x"
               prepend-inner-icon="tabler-search"
@@ -256,9 +257,9 @@ const formatDate = (dateStr: string) => {
           <VCol cols="12" sm="4">
             <AppSelect
               v-model="attivoFilter"
-              label="Stato"
-              placeholder="Tutti"
-              :items="[{ title: 'Attivo', value: 0 }, { title: 'Disattivo', value: 1 }]"
+              :label="$t('Label.Stato')"
+              :placeholder="$t('Label.Tutti')"
+              :items="[{ title: t('Label.Attivo'), value: 0 }, { title: t('Label.Disattivo'), value: 1 }]"
               clearable
               clear-icon="tabler-x"
               prepend-inner-icon="tabler-filter"
@@ -282,7 +283,7 @@ const formatDate = (dateStr: string) => {
         <template #no-data>
           <div class="py-10 text-center">
             <VIcon icon="tabler-package" size="40" class="text-disabled mb-2" />
-            <p class="text-body-1 text-disabled mb-0">Nessun materiale trovato</p>
+            <p class="text-body-1 text-disabled mb-0">{{ $t('Label.Nessun-Materiale-Trovato') }}</p>
           </div>
         </template>
         <template #item.materiale="{ item }">
@@ -310,7 +311,7 @@ const formatDate = (dateStr: string) => {
             color="success"
             variant="tonal"
           >
-            Attivo
+            {{ $t('Label.Attivo') }}
           </VChip>
           <VChip
             v-else
@@ -318,7 +319,7 @@ const formatDate = (dateStr: string) => {
             color="error"
             variant="tonal"
           >
-            Disattivo
+            {{ $t('Label.Disattivo') }}
           </VChip>
         </template>
         <template #item.updated_at="{ item }">
@@ -350,7 +351,7 @@ const formatDate = (dateStr: string) => {
             <VIcon :icon="editedItem.id ? 'tabler-edit' : 'tabler-plus'" size="20" />
           </VAvatar>
         </template>
-        <VCardTitle>{{ editedItem.id ? 'Modifica Materiale' : 'Nuovo Materiale' }}</VCardTitle>
+        <VCardTitle>{{ editedItem.id ? $t('Label.Modifica-Materiale') : $t('Label.Nuovo-Materiale') }}</VCardTitle>
       </VCardItem>
       <VDivider />
       <VCardText class="pt-4">
@@ -360,16 +361,16 @@ const formatDate = (dateStr: string) => {
               <AppTextField
                 v-model="editedItem.materiale"
                 :rules="[requiredValidator]"
-                label="Materiale"
-                placeholder="Codice materiale"
+                :label="$t('Label.Materiale')"
+                :placeholder="$t('Label.Materiale')"
               />
             </VCol>
             <VCol cols="12">
               <AppTextField
                 v-model="editedItem.descrizione"
                 :rules="[requiredValidator]"
-                label="Descrizione"
-                placeholder="Descrizione materiale"
+                :label="$t('Label.Descrizione')"
+                :placeholder="$t('Label.Descrizione')"
               />
             </VCol>
             <VCol cols="6">
@@ -377,7 +378,7 @@ const formatDate = (dateStr: string) => {
                 v-model="editedItem.costo"
                 :rules="[requiredValidator]"
                 type="number"
-                label="Costo"
+                :label="$t('Label.Costo')"
                 placeholder="0.00"
                 prefix="€"
               />
@@ -385,12 +386,19 @@ const formatDate = (dateStr: string) => {
             <VCol cols="6">
               <AppTextField
                 v-model="editedItem.diametro"
-                label="Diametro"
+                :label="$t('Label.Diametro')"
                 placeholder="0.00"
               />
             </VCol>
-            <VCol cols="12">
-              <VSwitch v-model="editedItem.disabled" label="Disattivo" color="error" />
+            <VCol cols="6">
+              <AppDateTimePicker
+                v-model="editedItem.updated_at"
+                :label="$t('Label.Data-Modifica')"
+                :placeholder="$t('Label.Data-Modifica')"
+              />
+            </VCol>
+            <VCol cols="6">
+              <VSwitch v-model="editedItem.disabled" :label="$t('Label.Disattivo')" color="error" />
             </VCol>
           </VRow>
         </VForm>
@@ -398,10 +406,10 @@ const formatDate = (dateStr: string) => {
       <VDivider />
       <VCardActions class="justify-end">
         <VBtn color="error" variant="outlined" @click="close">
-          Annulla
+          {{ $t('Label.Annulla') }}
         </VBtn>
         <VBtn color="primary" variant="elevated" :loading="isLoading" @click="save">
-          Salva
+          {{ $t('Label.Salva') }}
         </VBtn>
       </VCardActions>
     </VCard>
@@ -417,7 +425,7 @@ const formatDate = (dateStr: string) => {
             <VIcon icon="tabler-currency-euro" size="20" />
           </VAvatar>
         </template>
-        <VCardTitle>Modifica Costo</VCardTitle>
+        <VCardTitle>{{ $t('Label.Modifica-Costo') }}</VCardTitle>
         <VCardSubtitle>{{ costoItem.materiale }}</VCardSubtitle>
       </VCardItem>
       <VDivider />
@@ -427,7 +435,7 @@ const formatDate = (dateStr: string) => {
             v-model="costoItem.costo"
             :rules="[requiredValidator]"
             type="number"
-            label="Nuovo Costo"
+            :label="$t('Label.Nuovo-Costo')"
             placeholder="0.00"
             prefix="€"
             autofocus
@@ -438,10 +446,10 @@ const formatDate = (dateStr: string) => {
       <VDivider />
       <VCardActions class="justify-end">
         <VBtn color="error" variant="outlined" @click="closeCostoDialog">
-          Annulla
+          {{ $t('Label.Annulla') }}
         </VBtn>
         <VBtn color="primary" variant="elevated" :loading="isLoading" @click="saveCosto">
-          Salva
+          {{ $t('Label.Salva') }}
         </VBtn>
       </VCardActions>
     </VCard>

@@ -211,7 +211,7 @@ const get_fv = async () => {
   const blob = retuenData//new Blob([retuenData.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(blob)
-  link.download = 'proventivo.xlsx'
+  link.download = 'preventivo.xlsx'
   link.click()
   URL.revokeObjectURL(link.href)
 }

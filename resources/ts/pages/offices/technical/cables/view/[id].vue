@@ -371,7 +371,7 @@ onMounted(() => {
               clearable clear-icon="tabler-x"
             />
           </VCol>
-          <VCol cols="12" sm="5" md="4">
+          <VCol cols="12" sm="5" md="3">
             <AppAutocomplete
               v-model="editedItem.materiale"
               :label="$t('Label.Materiale')"
@@ -381,7 +381,13 @@ onMounted(() => {
               clearable clear-icon="tabler-x"
             />
           </VCol>
-          <VCol cols="12" md="3">
+          <VCol cols="4" sm="3" md="2">
+            <AppTextField v-model="editedItem.diametro" type="number" label="Diametro" suffix="mm" min="0" />
+          </VCol>
+          <VCol cols="4" sm="3" md="2">
+            <AppTextField v-model="editedItem.elementi" type="number" :label="$t('Label.Numero-Elementi')" min="0" />
+          </VCol>
+          <VCol cols="4" sm="6" md="3">
             <AppTextField v-model="editedItem.descrizione" :label="$t('Label.Descrizione')" />
           </VCol>
         </VRow>
@@ -397,9 +403,6 @@ onMounted(() => {
             <VChip size="x-small" color="success" variant="tonal" class="ms-2">{{ editedItem.materiale }}</VChip>
           </div>
           <VRow class="mt-2">
-            <VCol cols="6" sm="3" md="2">
-              <AppTextField v-model="editedItem.diametro" type="number" label="Diametro" suffix="mm" min="0" />
-            </VCol>
             <VCol cols="6" sm="3" md="2">
               <AppTextField v-model="editedItem.peso" type="number" label="Peso" suffix="kg/km" min="0" />
             </VCol>
@@ -419,9 +422,6 @@ onMounted(() => {
           <VRow class="mt-2">
             <VCol cols="6" sm="3" md="2">
               <AppTextField v-model="editedItem.ordinata" type="number" :label="$t('Label.Produzione-Oraria')" min="0" />
-            </VCol>
-            <VCol cols="6" sm="3" md="2">
-              <AppTextField v-model="editedItem.elementi" type="number" :label="$t('Label.Numero-Elementi')" min="0" />
             </VCol>
           </VRow>
         </VCardText>

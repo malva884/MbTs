@@ -291,10 +291,10 @@ onMounted(() => {
           </template>
           <template #item.dimensioni="{ item }">
             <div class="d-flex flex-column align-end">
-              <span v-if="item.diametro > 0" class="text-body-2 font-weight-medium">
+              <span v-if="item.diametro > 0" class="text-body-4 font-weight-medium">
                 &phi; {{ euro.format(item.diametro) }} mm
               </span>
-              <span v-if="item.peso > 0" class="text-body-2 text-disabled">
+              <span v-if="item.peso > 0" class="text-body-4 text-disabled">
                 {{ euro.format(item.peso) }} kg
               </span>
             </div>
@@ -302,16 +302,16 @@ onMounted(() => {
           <template #item.produzione="{ item }">
             <div class="d-flex flex-column gap-1">
               <div v-if="Number(item.ordinata) > 0" class="d-flex align-center gap-1">
-                <VIcon icon="tabler-gauge" size="16" class="text-disabled" />
-                <span class="text-body-2">{{ euro.format(item.ordinata) }}</span>
+                <VIcon icon="tabler-gauge" size="18" class="text-disabled" />
+                <span class="text-body-4">{{ euro.format(item.ordinata) }}</span>
               </div>
               <div v-if="Number(item.elementi) > 0" class="d-flex align-center gap-1">
-                <VIcon icon="tabler-stack-2" size="16" class="text-disabled" />
-                <span class="text-body-2">{{ euro.format(item.elementi) }} el</span>
+                <VIcon icon="tabler-stack-2" size="18" class="text-disabled" />
+                <span class="text-body-5">{{ euro.format(item.elementi) }} el</span>
               </div>
               <div v-if="Number(item.ore_macchina) > 0" class="d-flex align-center gap-1">
-                <VIcon icon="tabler-clock" size="16" class="text-disabled" />
-                <span class="text-body-2">{{ euro.format(item.ore_macchina) }} h</span>
+                <VIcon icon="tabler-clock" size="18" class="text-disabled" />
+                <span class="text-body-5">{{ euro.format(item.ore_macchina) }} h</span>
               </div>
             </div>
           </template>
@@ -421,7 +421,7 @@ onMounted(() => {
               clearable clear-icon="tabler-x"
             />
           </VCol>
-          <VCol cols="12" sm="5" md="4">
+          <VCol cols="12" sm="5" md="3">
             <AppAutocomplete
               v-model="editedItem.materiale"
               label="Materiale"
@@ -434,7 +434,10 @@ onMounted(() => {
           <VCol cols="4" sm="3" md="2">
             <AppTextField v-model="editedItem.diametro" type="number" label="Diametro" suffix="mm" min="0" />
           </VCol>
-          <VCol cols="12" md="3">
+          <VCol cols="4" sm="3" md="2">
+            <AppTextField v-model="editedItem.elementi" type="number" label="N° Elementi" min="0" />
+          </VCol>
+          <VCol cols="4" sm="6" md="3">
             <AppTextField v-model="editedItem.descrizione" label="Descrizione" />
           </VCol>
         </VRow>
@@ -473,9 +476,6 @@ onMounted(() => {
           <VRow>
             <VCol cols="6" sm="3" md="2">
               <AppTextField v-model="editedItem.ordinata" type="number" label="Prod. Oraria" min="0" />
-            </VCol>
-            <VCol cols="6" sm="3" md="2">
-              <AppTextField v-model="editedItem.elementi" type="number" label="N° Elementi" min="0" />
             </VCol>
             <VCol cols="6" sm="3" md="2">
               <AppTextField v-model="editedItem.ore_macchina" type="number" label="Ore Macchina" suffix="h" readonly variant="filled" hint="Calcolato automaticamente" persistent-hint />

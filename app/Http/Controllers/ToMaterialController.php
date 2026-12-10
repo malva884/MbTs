@@ -80,7 +80,8 @@ class ToMaterialController extends Controller
         $obj->descrizione = $request->descrizione;
         $obj->costo = $request->costo;
         $obj->diametro = $request->diametro;
-		$obj->updated_at = $request->updated_at;
+        if ($request->filled('updated_at'))
+            $obj->updated_at = $request->updated_at;
         $obj->disabled = ($request->disabled ? true:false);
         $obj->save();
 

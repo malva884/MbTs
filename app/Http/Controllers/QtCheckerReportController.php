@@ -67,6 +67,35 @@ class QtCheckerReportController extends Controller
     public function store(Request $request){
 
         $objs = [];
+
+        // prova parziale su piu' turni: la somma delle fibre provate
+        // per una bobbina non puo' superare le fibre totali del rapportino
+        $numFo = (float) ($request->num_fo ?? 0);
+        if ($numFo > 0 && !empty($request->coils)) {
+            $totNuove = [];
+            foreach ($request->coils as $coil) {
+                if (empty($coil['coil_t']))
+                    continue;
+                $totNuove[$coil['coil_t']] = ($totNuove[$coil['coil_t']] ?? 0) + (float) ($coil['fo_try'] ?? 0);
+            }
+
+            foreach ($totNuove as $coilT => $foNuove) {
+                $foProvate = (float) QtCheckerReport::where('coil', $coilT)
+                    ->when($request->id, function ($q) use ($request) {
+                        $q->where('id', '!=', $request->id);
+                    })
+                    ->sum('fo_try');
+
+                if ($foProvate + $foNuove > $numFo) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Bobina {$coilT}: fibre già provate {$foProvate} + {$foNuove} superano il totale di {$numFo} fibre",
+                        'color'   => 'error',
+                    ]);
+                }
+            }
+        }
+
         if(empty($request->id)){
             foreach ($request->coils as $coil){
                 $obj = new QtCheckerReport();

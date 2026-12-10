@@ -175,7 +175,7 @@ const sendMessage = async () => {
             <VIcon icon="tabler-sparkles" size="20" />
           </VAvatar>
           <div>
-            <div class="text-subtitle-1 font-weight-bold leading-tight">Agente AI Produzione</div>
+            <div class="text-subtitle-1 font-weight-bold leading-tight">Agente AI Portale</div>
             <div class="text-caption text-white text-opacity-75">Gemini ReAct • Dati GP & MES</div>
           </div>
         </div>

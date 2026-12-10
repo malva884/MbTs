@@ -72,7 +72,7 @@ class ProductionDataTools
                         ],
                         'lavorazione' => [
                             'type' => 'STRING',
-                            'description' => 'Filtro lavorazione opzionale: "bu" (Buffering), "sz" (Strandatura SZ), "sf" (Semilavorati/Fibre), oppure vuoto per tutto.',
+                            'description' => 'Filtro lavorazione opzionale: "bu" (Buffering), "sz" (Strandatura SZ), "sf"/"ottico" (prodotti finiti fibra ottica), "mk" (microcondotto), "f"/"rame" (cavi in rame), "s", oppure vuoto per tutto.',
                         ],
                         'macchina' => [
                             'type' => 'STRING',
@@ -482,14 +482,20 @@ class ProductionDataTools
                 'UM.UM AS UM',
                 DB::raw("SUM(CASE WHEN UM.UM = 'km' THEN PRD.#Cicli ELSE PRD.#Cicli/1000 END) as QuantitaKm"),
                 DB::raw("COUNT(PRD.IDProduzione) as NumeroLanci"),
-                DB::raw("SUM(PRD.#Cicli * ISNULL(P.Conversione12, 1)) as FibreTotaliKm")
+                DB::raw("SUM(PRD.#Cicli * P.Conversione12) as FibreTotaliKm")
             )
             ->join('Dettagli_sugli_ordini as DSO', 'DSO.IDDettagliOrdini', '=', 'PRD.IDDettOrd')
             ->join('Dettagli_Master as DM', 'DM.idMaster', '=', 'DSO.IDMaster')
             ->join('Prodotti as P', 'P.IDProdotto', '=', 'PRD.IDArticolo')
             ->join('UM', 'UM.IDUM', '=', 'DSO.IDUM')
             ->join('Risorse as R', 'R.IDRisorsa', '=', 'PRD.IDRis')
+            ->join('GP_NX_AGG.dbo.AGG_PRODOTTI_TMP AS ProdNuovi', 'ProdNuovi.cdProdotto', '=', 'P.NomeProdotto')
+            ->join('GP_NX_AGG.dbo.AGG_DETTAGLI_TMP AS DT1', function ($join) {
+                $join->on('DT1.cdOrdine', '=', DB::raw("REPLACE(DM.NRigaOrd, '00009', '9')"))
+                    ->on('DSO.CodPrel', '=', 'DT1.numFase');
+            })
             ->whereBetween('PRD.DataOraInizio', [$dataInizio . ' 00:00:00.000', $dataFine . ' 23:59:59.997'])
+            ->whereIn('DT1.ControlKey', ['PP03', 'ZP03'])
             ->where('PRD.Confermato', 1)
             ->where('PRD.Significativo', 1)
             ->where('PRD.IdSchedaPrdOrdineAcc', 0)
@@ -500,15 +506,57 @@ class ProductionDataTools
         }
 
         if (!empty($lavorazione)) {
-            match (strtolower($lavorazione)) {
-                'bu' => $query->where('P.NomeProdotto', 'LIKE', 'BUF%'),
-                'sz' => $query->where('P.NomeProdotto', 'LIKE', 'SZ%'),
-                'sf' => $query->where(function ($q) {
-                    $q->where('P.NomeProdotto', 'LIKE', 'SF%')->orWhere('P.NomeProdotto', 'LIKE', 'FC%');
-                }),
-                default => null,
-            };
+            // Stessa logica di Gp::totaleDatiProduzione / bi_produzione
+            $query->where(function ($q) use ($lavorazione) {
+                switch (strtolower($lavorazione)) {
+                    case 'bu':
+                        $q->where('P.NomeProdotto', 'LIKE', 'BUF%');
+                        break;
+                    case 'sz':
+                        $q->where('P.NomeProdotto', 'LIKE', 'SZ%');
+                        break;
+                    case 'sf':
+                    case 'ottico':
+                        $q->where(function ($sub) {
+                            $sub->where('PRD.DataOraInizio', '>', '2026-10-31')
+                                ->orWhere(function ($sub2) {
+                                    $sub2->where('PRD.DataOraInizio', '<=', '2026-10-31')
+                                        ->where('P.NomeProdotto', 'NOT LIKE', 'SFSPB1C0001%');
+                                });
+                        });
+                        $q->where('P.NomeProdotto', 'LIKE', 'SF%')->orWhere('P.NomeProdotto', 'LIKE', 'FC%');
+                        $q->where('DM.NRigaOrd', 'NOT LIKE', '94%');
+                        break;
+                    case 'mk':
+                        $q->where('P.NomeProdotto', 'LIKE', 'FC%');
+                        $q->where('DM.NRigaOrd', 'LIKE', '94%');
+                        break;
+                    case 'f':
+                    case 'rame':
+                        foreach (['F1','F2','F3','F4','F5','F6','F7','F9'] as $i => $p) {
+                            $i === 0
+                                ? $q->where('P.NomeProdotto', 'LIKE', $p . '%')
+                                : $q->orWhere('P.NomeProdotto', 'LIKE', $p . '%');
+                        }
+                        break;
+                    case 's':
+                        for ($i = 1; $i <= 9; $i++) {
+                            $i === 1
+                                ? $q->where('P.NomeProdotto', 'LIKE', "S{$i}%")
+                                : $q->orWhere('P.NomeProdotto', 'LIKE', "S{$i}%");
+                        }
+                        break;
+                }
+            });
         }
+
+        // Totali calcolati sull'intero set filtrato (NON solo sulle 50 righe di dettaglio)
+        $totals = (clone $query)
+            ->select(
+                DB::raw("SUM(CASE WHEN UM.UM = 'km' THEN PRD.#Cicli ELSE PRD.#Cicli/1000 END) AS TotKm"),
+                DB::raw("SUM(PRD.#Cicli * P.Conversione12) AS TotFibreKm")
+            )
+            ->first();
 
         $results = $query->groupBy(
             DB::raw("CONVERT(VARCHAR(10), PRD.DataOraInizio, 120)"),
@@ -519,8 +567,8 @@ class ProductionDataTools
             'UM.UM'
         )->orderBy('Giorno', 'desc')->limit(50)->get();
 
-        $totKm = $results->sum('QuantitaKm');
-        $totFibreKm = $results->sum('FibreTotaliKm');
+        $totKm = $totals->TotKm ?? 0;
+        $totFibreKm = $totals->TotFibreKm ?? 0;
 
         return [
             'periodo' => ['da' => $dataInizio, 'a' => $dataFine],

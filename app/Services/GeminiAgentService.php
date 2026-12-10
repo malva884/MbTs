@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AiBusinessRule;
 use App\Services\AiTools\ProductionDataTools;
 use App\Services\SettingService;
 use Exception;
@@ -126,6 +127,15 @@ class GeminiAgentService
                 ]
             ]
         ];
+
+        // Regole business dinamiche: gestite da DB (tabella ai_business_rules),
+        // modificabili dagli amministratori senza toccare il codice.
+        $businessRules = AiBusinessRule::promptBlock();
+        if ($businessRules !== '') {
+            $systemInstruction['parts'][0]['text'] .=
+                "\n10. REGOLE BUSINESS (definite dagli amministratori, hanno precedenza sulle regole generiche e sulla mappa connessioni): applicale SEMPRE quando la richiesta dell'utente corrisponde al nome o ai termini della regola.\n"
+                . $businessRules;
+        }
 
         $tools = [
             [

@@ -59,6 +59,11 @@ export default [
         subject: 'Users',
       },
       {
+        title: 'Regole AI',
+        icon: { icon: 'tabler-robot' },
+        to: { name: 'ai-regole' },
+      },
+      {
         title: 'Cartelle Condivise',
         icon: { icon: 'tabler-brand-google-drive' },
         children: [

@@ -80,7 +80,7 @@ class QtCheckerReportController extends Controller
             }
 
             foreach ($totNuove as $coilT => $foNuove) {
-                $foProvate = (float) QtCheckerReport::where('coil', $coilT)
+                $foProvate = (float) QtCheckerReport::where('coil', (string) $coilT)
                     ->when($request->id, function ($q) use ($request) {
                         $q->where('id', '!=', $request->id);
                     })

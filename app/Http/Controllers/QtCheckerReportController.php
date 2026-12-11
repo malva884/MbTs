@@ -81,9 +81,8 @@ class QtCheckerReportController extends Controller
 
             foreach ($totNuove as $coilT => $foNuove) {
                 $foProvate = (float) QtCheckerReport::where('coil', (string) $coilT)
-                    ->when($request->id, function ($q) use ($request) {
-                        $q->where('id', '!=', $request->id);
-                    })
+                    ->where('ol', $request->ol)
+                    ->when($request->id, fn ($q) => $q->where('id', '!=', $request->id))
                     ->sum('fo_try');
 
                 if ($foProvate + $foNuove > $numFo) {

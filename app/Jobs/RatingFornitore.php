@@ -41,7 +41,7 @@ class RatingFornitore implements ShouldQueue
             ->get();
 
         $tmp = ['VQ' => 7,'VEn' => 2,'VEt' => 2,'Vs' => 2 ];
-        $v = [1 => 1, 2 => 0.9, 3 => 0.59, 4 => 1];
+        $v = [1 => 1, 2 => 0.95, 3 => 0.9, 4 => 1];
         $rating = 0;
         $cal = 0;
 

@@ -60,6 +60,7 @@ use App\Http\Controllers\PlAssetMapLocationController;
 use App\Http\Controllers\PlAssetMapsGroupController;
 use App\Http\Controllers\PlAssetMonitoringController;
 use App\Http\Controllers\PlAssetTypologyController;
+use App\Http\Controllers\PlantCostController;
 use App\Http\Controllers\PlWarehouseController;
 use App\Http\Controllers\PrMovementController;
 use App\Http\Controllers\PrStockCategorieController;
@@ -440,6 +441,8 @@ Route::group(['prefix' => 'production', 'middleware' => 'auth:sanctum'], functio
         Route::get('datiOvertime', [PerformanceController::class, 'datiOvertime']);
         Route::get('datiCosti', [PerformanceController::class, 'datiCost']);
         Route::get('labourCost', [PerformanceController::class, 'labourCost']);
+        Route::get('plant-cost', [PlantCostController::class, 'list']);
+        Route::post('plant-cost', [PlantCostController::class, 'edit']);
         Route::get('machines', [PerformanceController::class, 'machines']);
         Route::get('downtime', [PerformanceController::class, 'downtime']);
         Route::get('speedMachine', [PerformanceController::class, 'speedMachine']);

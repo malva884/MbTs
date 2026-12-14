@@ -232,6 +232,12 @@ export default [
             subject: 'Produzione-Report',
           },
           {
+            title: 'Costi Plant',
+            to: 'production-report-plant-cost',
+            action: 'create',
+            subject: 'Produzione-Report',
+          },
+          {
             title: 'Dati Di Produzione',
             to: 'production-bi',
             action: 'report',

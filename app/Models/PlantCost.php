@@ -37,17 +37,58 @@ class PlantCost extends Model
             $this->$camp = $values;
         }
 
-        if ($camp === 'of_ckm_production') {
-            $this->of_total = ($this->of_manpower_cost_op ?? 0)
-                + ($this->of_manpower_cost_sup ?? 0)
-                + ($this->of_eletric_power ?? 0)
-                + ($this->of_machine_spares ?? 0)
-                + ($this->of_utility_cost ?? 0);
-
-            if ($this->of_total > 0.00 && $this->of_ckm_production > 0.00)
-                $this->of_ckm_cost = round($this->of_total / $this->of_ckm_production, 2);
-        }
-
+        $this->recalc($camp);
         $this->save();
+    }
+
+    /**
+     * Ricalcolo a cascata dopo la modifica di $camp.
+     * Replica la logica del vecchio OLF PlantCostController::edit.
+     */
+    public function recalc(string $camp): void
+    {
+        switch ($camp) {
+            case 'of_manpower_cost_op':
+            case 'of_manpower_cost_sup':
+            case 'of_eletric_power':
+            case 'of_machine_spares':
+            case 'of_utility_cost':
+            case 'of_ckm_production':
+                $this->of_total = ($this->of_manpower_cost_op ?? 0)
+                    + ($this->of_manpower_cost_sup ?? 0)
+                    + ($this->of_eletric_power ?? 0)
+                    + ($this->of_machine_spares ?? 0)
+                    + ($this->of_utility_cost ?? 0);
+
+                if ($this->of_total > 0.00 && $this->of_ckm_production > 0.00)
+                    $this->of_ckm_cost = round($this->of_total / $this->of_ckm_production, 2);
+                break;
+
+            case 'cc_manpower_cost_op':
+            case 'cc_manpower_cost_sup':
+            case 'cc_eletric_power':
+            case 'cc_machine_spares':
+            case 'cc_utility_cost':
+            case 'cc_ckm_production':
+                $this->cc_total = ($this->cc_manpower_cost_op ?? 0)
+                    + ($this->cc_manpower_cost_sup ?? 0)
+                    + ($this->cc_eletric_power ?? 0)
+                    + ($this->cc_machine_spares ?? 0)
+                    + ($this->cc_utility_cost ?? 0);
+
+                if ($this->cc_total > 0.00 && $this->cc_ckm_production > 0.00)
+                    $this->cc_ckm_cost = round($this->cc_total / $this->cc_ckm_production, 2);
+                break;
+
+            case 'of_employe_ofc':
+                if ($this->of_employe_ofc && $this->of_ckm_production)
+                    $this->of_cmk_employee = round($this->of_ckm_production / $this->of_employe_ofc, 2);
+                break;
+
+            case 'cc_employe_cc':
+                if ($this->cc_employe_cc && $this->cc_ckm_production)
+                    $this->cc_cmk_employee = round($this->cc_ckm_production / $this->cc_employe_cc, 2);
+                break;
+        }
     }
 }

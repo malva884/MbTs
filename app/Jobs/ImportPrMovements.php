@@ -182,10 +182,6 @@ class ImportPrMovements implements ShouldQueue
                                     'uni_key' => $uni_key,
                                 ]);
 
-                                if ($data_documento_formatted) {
-                                    $affectedMonths[substr($data_documento_formatted, 0, 7)] = true;
-                                }
-
                                 $importedCount++;
                             }
                             

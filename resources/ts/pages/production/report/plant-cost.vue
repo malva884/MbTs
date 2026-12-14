@@ -36,7 +36,12 @@ const rowsOf = ref<CostRow[]>([])
 const rowsCc = ref<CostRow[]>([])
 const loading = ref(false)
 const savingColumn = ref<string | null>(null)
+const recalcLoading = ref(false)
 const snackbar = ref({ show: false, message: '', color: 'success' })
+
+const userData = useCookie<any>('userData')
+const isSuperAdmin = computed(() => String(userData.value?.role || '').toLowerCase() === 'super admin')
+
 
 const periodo = computed(() => `${year.value}-${String(month.value).padStart(2, '0')}`)
 
@@ -94,6 +99,26 @@ const saveCell = async (row: CostRow, type: 'of' | 'cc') => {
   }
   finally {
     savingColumn.value = null
+  }
+}
+
+const recalcKg = async () => {
+  recalcLoading.value = true
+  try {
+    const { data } = await useApi<any>('/production/plant/plant-cost/recalc-kg').post({
+      periodo: periodo.value,
+    }).json()
+
+    if (data.value?.success) {
+      rowsCc.value = await loadRows('cc')
+      notify('Kg ricalcolati dai movimenti di magazzino')
+    }
+    else {
+      notify(data.value?.message || 'Errore ricalcolo', 'error')
+    }
+  }
+  finally {
+    recalcLoading.value = false
   }
 }
 
@@ -306,6 +331,22 @@ onMounted(loadData)
             <VIcon icon="tabler-coin" size="20" class="me-2" />
             <span class="text-subtitle-1 font-weight-bold">Costi per Rame</span>
             <VSpacer />
+            <VTooltip v-if="isSuperAdmin" location="top" text="Ricalcola Kg Impiegati dai movimenti di magazzino (classe 2xx, tag RAWWKCC)">
+              <template #activator="{ props }">
+                <VBtn
+                  v-bind="props"
+                  size="x-small"
+                  color="warning"
+                  variant="tonal"
+                  class="me-2"
+                  prepend-icon="tabler-refresh"
+                  :loading="recalcLoading"
+                  @click="recalcKg"
+                >
+                  Ricalcola Kg
+                </VBtn>
+              </template>
+            </VTooltip>
             <VChip size="x-small" variant="tonal" color="warning">
               {{ rowsCc.filter(r => !r.readonly).length }} campi editabili
             </VChip>

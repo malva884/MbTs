@@ -27,7 +27,7 @@ class PrMovementsImport implements ToModel, WithHeadingRow
     {
 
         if(!empty($row[0])){
-            Log::channel('stderr')->info($row[0]);
+
             $obj = new PrMovement();
             $obj->materiale = $row[0];
             $obj->descrizione = $row[1];

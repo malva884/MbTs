@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\PlantCost;
 use App\Models\PrMovement;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -60,6 +61,7 @@ class ImportPrMovements implements ShouldQueue
 
             $importedCount = 0;
             $skippedCount = 0;
+            $affectedMonths = [];
             $chunkSize = 100;
 
             // Carica tutti i dati
@@ -179,7 +181,11 @@ class ImportPrMovements implements ShouldQueue
                                     'user' => $row[15],
                                     'uni_key' => $uni_key,
                                 ]);
-                                
+
+                                if ($data_documento_formatted) {
+                                    $affectedMonths[substr($data_documento_formatted, 0, 7)] = true;
+                                }
+
                                 $importedCount++;
                             }
                             

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Gp;
 use App\Models\PlantCost;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class PlantCostController extends Controller
 {
@@ -138,6 +139,28 @@ class PlantCostController extends Controller
         $obj->save();
 
         return response()->json(['success' => true, 'obj' => $obj]);
+    }
+
+    /**
+     * Ricalcolo manuale cc_kg dai movimenti di magazzino (solo super admin).
+     */
+    public function recalcKg(Request $request)
+    {
+        if (mb_strtolower((string) Auth::user()->role) !== 'super admin')
+            return response()->json(['success' => false, 'message' => 'Non autorizzato'], 403);
+
+        $request->validate([
+            'periodo' => 'required|date_format:Y-m',
+        ]);
+
+        PlantCost::syncCcKgFromMovements([$request->periodo]);
+
+        [$anno, $mese] = explode('-', $request->periodo);
+        $cc_kg = PlantCost::where('month', (int) $mese)
+            ->where('year', (int) $anno)
+            ->value('cc_kg');
+
+        return response()->json(['success' => true, 'cc_kg' => $cc_kg]);
     }
 
     /**

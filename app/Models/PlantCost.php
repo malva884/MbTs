@@ -91,4 +91,52 @@ class PlantCost extends Model
                 break;
         }
     }
+
+    /**
+     * Ricalcola cc_kg (Kg impiegati CC) dai movimenti di magazzino:
+     * classe movimento 2xx, materiali con tag -RAWWKCC-, UM = KG,
+     * competenza su data_documento. I consumi arrivano negativi e gli
+     * storni positivi: si usa il valore assoluto della somma algebrica.
+     *
+     * @param array $months elenco di periodi 'Y-m' da ricalcolare
+     */
+    public static function syncCcKgFromMovements(array $months): void
+    {
+        $months = array_values(array_unique(array_filter($months)));
+        if (empty($months)) {
+            return;
+        }
+
+        $materiali = PrMaterial::query()
+            ->select('materiale')
+            ->where('categorie', 'like', '%-RAWWKCC-%');
+
+        $totals = PrMovement::query()
+            ->whereIn('materiale', $materiali)
+            ->where('tipo_movimento', 'like', '2%')
+            ->where('um', 'KG')
+            ->whereNotNull('data_documento')
+            ->where(function ($q) use ($months) {
+                foreach ($months as $ym) {
+                    [$year, $month] = explode('-', $ym);
+                    $q->orWhere(function ($w) use ($year, $month) {
+                        $w->whereYear('data_documento', (int) $year)
+                            ->whereMonth('data_documento', (int) $month);
+                    });
+                }
+            })
+            ->selectRaw('YEAR(data_documento) as anno, MONTH(data_documento) as mese, SUM(quantita) as kg')
+            ->groupByRaw('YEAR(data_documento), MONTH(data_documento)')
+            ->get()
+            ->keyBy(fn ($r) => $r->anno . '-' . str_pad((string) $r->mese, 2, '0', STR_PAD_LEFT));
+
+        foreach ($months as $ym) {
+            [$year, $month] = explode('-', $ym);
+            $kg = abs((float) ($totals[$ym]->kg ?? 0));
+
+            $cost = static::firstOrNew(['month' => (int) $month, 'year' => (int) $year]);
+            $cost->cc_kg = round($kg, 3);
+            $cost->save();
+        }
+    }
 }

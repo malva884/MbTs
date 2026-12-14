@@ -443,6 +443,7 @@ Route::group(['prefix' => 'production', 'middleware' => 'auth:sanctum'], functio
         Route::get('labourCost', [PerformanceController::class, 'labourCost']);
         Route::get('plant-cost', [PlantCostController::class, 'list']);
         Route::post('plant-cost', [PlantCostController::class, 'edit']);
+        Route::post('plant-cost/recalc-kg', [PlantCostController::class, 'recalcKg']);
         Route::get('machines', [PerformanceController::class, 'machines']);
         Route::get('downtime', [PerformanceController::class, 'downtime']);
         Route::get('speedMachine', [PerformanceController::class, 'speedMachine']);

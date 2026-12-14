@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 
+use App\Models\PlantCost;
 use App\Models\PrMovement;
 use App\Services\GoogleDrive;
 use Illuminate\Console\Command;
@@ -78,8 +79,18 @@ class ImportMovement extends Command
                 $obj->user = $row[15];
                 $obj->save();
 
+                $affectedMonths[substr($obj->data_documento, 0, 7)] = true;
             }
             $i++;
+        }
+
+        // Ricalcolo Kg impiegati (CC) dai movimenti appena importati
+        if (!empty($affectedMonths)) {
+            try {
+                PlantCost::syncCcKgFromMovements(array_keys($affectedMonths));
+            } catch (\Throwable $e) {
+                Log::warning("Sync cc_kg fallita: {$e->getMessage()}");
+            }
         }
     }
 }

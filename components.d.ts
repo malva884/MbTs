@@ -56,6 +56,7 @@ declare module 'vue' {
     PaymentProvidersDialog: typeof import('./resources/ts/components/dialogs/PaymentProvidersDialog.vue')['default']
     PreventivoInfoEditDialog: typeof import('./resources/ts/components/dialogs/PreventivoInfoEditDialog.vue')['default']
     PricingPlanDialog: typeof import('./resources/ts/components/dialogs/PricingPlanDialog.vue')['default']
+    ProductionAiChatAgent: typeof import('./resources/ts/components/ProductionAiChatAgent.vue')['default']
     ProveDiTipo: typeof import('./resources/ts/components/dialogs/ProveDiTipo.vue')['default']
     QrStream: typeof import('./resources/ts/components/dialogs/QrStream.vue')['default']
     ReferAndEarnDialog: typeof import('./resources/ts/components/dialogs/ReferAndEarnDialog.vue')['default']

@@ -12,7 +12,7 @@ import type { NavGroup } from '@layouts/types'
  * @param {string} action CASL Actions // https://casl.js.org/v4/en/guide/intro#basics
  * @param {string} subject CASL Subject // https://casl.js.org/v4/en/guide/intro#basics
  */
-export const can = (action: string | undefined, subject: string | undefined) => {
+export const can = (action: string | string[] | undefined, subject: string | string[] | undefined) => {
   const vm = getCurrentInstance()
 
   if (!vm)
@@ -20,8 +20,14 @@ export const can = (action: string | undefined, subject: string | undefined) => 
 
   const localCan = vm.proxy && '$can' in vm.proxy
 
-  // @ts-expect-error We will get TS error in below line because we aren't using $can in component instance
-  return localCan ? vm.proxy?.$can(action, subject) : true
+  if (!localCan)
+    return true
+
+  const actions = Array.isArray(action) ? action : [action]
+  const subjects = Array.isArray(subject) ? subject : [subject]
+
+  // @ts-expect-error ...
+  return actions.some(a => subjects.some(s => vm.proxy?.$can(a, s)))
 }
 
 /**

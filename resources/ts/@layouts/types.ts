@@ -41,8 +41,8 @@ export interface LayoutConfig {
 }
 
 export interface AclProperties {
-  action: string
-  subject: string
+  action: string | string[]
+  subject: string | string[]
 }
 
 // 👉 Vertical nav section title

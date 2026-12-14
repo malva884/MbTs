@@ -216,8 +216,8 @@ export default [
       {
         title: 'Report',
         icon: { icon: 'tabler-device-desktop-analytics' },
-        action: 'report',
-        subject: 'Produzione-Business-Intelligence',
+        action: ['report', 'create'],
+        subject: ['Produzione-Business-Intelligence', 'Produzione-Report'],
         children: [
           {
             title: 'Inserimento OEE',

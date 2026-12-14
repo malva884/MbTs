@@ -1244,12 +1244,23 @@ class PerformanceController extends Controller
 
         $powers = DB::table('plant_costs')
             ->select(
-                DB::raw("CONCAT( Year(data_creazione),'-',MONTH(data_creazione)) AS Periodo"),
-                DB::raw("SUM(of_eletric_power + of_utility_cost) AS of_eletric_power"),
-                'manodopera','packaging','shipping','of_manpower_cost_op','cc_manpower_cost_op','of_manpower_cost_sup',
-                'of_manpower_cost_temp', 'cc_manpower_cost_temp', 'manpower_cost_sup_temp','kwh','smc','of_eletric_power','of_utility_cost')
+                DB::raw("CONCAT(Year(data_creazione),'-',MONTH(data_creazione)) AS Periodo"),
+                DB::raw('SUM(manodopera) AS manodopera'),
+                DB::raw('SUM(packaging) AS packaging'),
+                DB::raw('SUM(shipping) AS shipping'),
+                DB::raw('SUM(of_manpower_cost_op) AS of_manpower_cost_op'),
+                DB::raw('SUM(cc_manpower_cost_op) AS cc_manpower_cost_op'),
+                DB::raw('SUM(of_manpower_cost_sup) AS of_manpower_cost_sup'),
+                DB::raw('SUM(of_manpower_cost_temp) AS of_manpower_cost_temp'),
+                DB::raw('SUM(cc_manpower_cost_temp) AS cc_manpower_cost_temp'),
+                DB::raw('SUM(manpower_cost_sup_temp) AS manpower_cost_sup_temp'),
+                DB::raw('SUM(kwh) AS kwh'),
+                DB::raw('SUM(smc) AS smc'),
+                DB::raw('SUM(of_eletric_power) AS of_eletric_power'),
+                DB::raw('SUM(of_utility_cost) AS of_utility_cost')
+            )
             ->whereBetween('data_creazione', [$periodoDa.'-01', $periodoA.'-'.$ultimoGiorno])
-            ->groupBy( DB::raw('Year(data_creazione)'), DB::raw('Month(data_creazione)'))
+            ->groupBy(DB::raw('Year(data_creazione)'), DB::raw('Month(data_creazione)'))
             ->get();
 
 

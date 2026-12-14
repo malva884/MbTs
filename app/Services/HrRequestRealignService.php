@@ -70,7 +70,7 @@ class HrRequestRealignService
             ->whereNull('stato')
             ->get();
 
-        if ($pendingsAperti->isEmpty()) {
+        if ($pendingsAperti->isEmpty() && !$force) {
             Log::info("{$prefix}: nessun pending aperto per richiesta {$richiesta->id}, aggiorno solo il centro.");
             if (!$dryRun) {
                 $richiesta->centro_di_costo = $nuovoCentro;
@@ -79,7 +79,12 @@ class HrRequestRealignService
             return ['status' => 'updated', 'message' => 'Nessun pending aperto: aggiornato solo il centro di costo.'];
         }
 
-        $livelloCorrente = (int) $pendingsAperti->min('livello');
+        // Con force (ripristino manuale) una richiesta senza pending aperti
+        // riparte comunque dal primo livello: il livello corrente e' solo
+        // indicativo nel log.
+        $livelloCorrente = $pendingsAperti->isEmpty()
+            ? 0
+            : (int) $pendingsAperti->min('livello');
 
         // Livelli configurati sul centro target
         $livelliNuovo = HrApproverRequest::where('centro_ci_costo', $nuovoCentro)

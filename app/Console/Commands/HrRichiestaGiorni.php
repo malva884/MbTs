@@ -133,6 +133,11 @@ class HrRichiestaGiorni extends Command
                                     $this->email($id, 'emails/email_richiesta_giorni_dipendente', $subject, $info, $emailData['email'], $approvatori['approvatori'], $giorniStringa, $tokenEmailTmp, $emailData['bacheca_url'] ?? null);
                                 }
                             }
+                        } else {
+                            // Richiesta creata ma senza pending: nessun approvatore
+                            // attivo configurato per il centro. L'iter va ripristinato
+                            // manualmente dopo aver sistemato hr_approver_requests.
+                            Log::warning("HR Richieste: nessun approvatore attivo per il centro '{$dependente->centro}': richiesta {$richiesta->id} (bacheca {$richiesta->bacheca_id}) creata SENZA pending.");
                         }
 
                         // Se la tipologia è mappata, diamo il feedback positivo all'API esterna

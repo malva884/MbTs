@@ -303,7 +303,7 @@ onMounted(() => {
             <div class="d-flex flex-column gap-1">
               <div v-if="Number(item.ordinata) > 0" class="d-flex align-center gap-1">
                 <VIcon icon="tabler-gauge" size="18" class="text-disabled" />
-                <span class="text-body-4">{{ euro.format(item.ordinata) }}</span>
+                <span class="text-body-4">{{ euro.format(item.ordinata) }} Km/h</span>
               </div>
               <div v-if="Number(item.elementi) > 0" class="d-flex align-center gap-1">
                 <VIcon icon="tabler-stack-2" size="18" class="text-disabled" />

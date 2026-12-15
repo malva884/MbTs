@@ -5,6 +5,7 @@ import CavoInfoEditDialog from "@/components/dialogs/CavoInfoEditDialog.vue";
 
 interface Props {
   cavoData: Cavo
+  horizontal?: boolean
 }
 
 const props = defineProps<Props>()
@@ -60,12 +61,41 @@ const editCavo = async (cavoData: object) => {
             <VChip size="small" color="secondary" variant="tonal" class="font-weight-bold font-monospace">
               {{ props.cavoData.codice }}
             </VChip>
+            <VBtn
+              v-if="props.horizontal && $can(DefineAbilities.cavi_edit.action, DefineAbilities.cavi_edit.subject)"
+              size="small" variant="tonal" color="secondary" prepend-icon="tabler-edit" class="ms-2"
+              @click="isCavoInfoEditDialogVisible = true"
+            >
+              {{ $t('Button.Edit') }}
+            </VBtn>
           </template>
         </VCardItem>
 
         <VDivider />
 
-        <VCardText class="py-3">
+        <VCardText v-if="props.horizontal" class="py-3 d-flex flex-wrap align-center gap-x-8 gap-y-2">
+          <div class="info-row">
+            <VIcon icon="tabler-text-size" size="16" class="text-disabled me-2" />
+            <span class="text-caption text-disabled me-2">Descrizione</span>
+            <span class="text-body-2 font-weight-medium">{{ props.cavoData.descrizione }}</span>
+          </div>
+          <div class="info-row">
+            <VIcon icon="tabler-tag" size="16" class="text-disabled me-2" />
+            <span class="text-caption text-disabled me-2">Categoria</span>
+            <VChip size="x-small" color="info" variant="tonal">{{ props.cavoData.categoria }}</VChip>
+          </div>
+          <div class="info-row">
+            <VIcon icon="tabler-certificate" size="16" class="text-disabled me-2" />
+            <span class="text-caption text-disabled me-2">Norma</span>
+            <span class="text-body-2 font-weight-medium">{{ props.cavoData.norma || '-' }}</span>
+          </div>
+          <div class="info-row">
+            <VIcon icon="tabler-calendar" size="16" class="text-disabled me-2" />
+            <span class="text-caption text-disabled me-2">Creato il</span>
+            <span class="text-body-2 font-weight-medium">{{ formatDate(props.cavoData.created_at) }}</span>
+          </div>
+        </VCardText>
+        <VCardText v-else class="py-3">
           <div class="info-row">
             <VIcon icon="tabler-text-size" size="16" class="text-disabled me-2" />
             <span class="text-caption text-disabled">Descrizione</span>
@@ -91,12 +121,14 @@ const editCavo = async (cavoData: object) => {
           </div>
         </VCardText>
 
-        <VDivider />
-        <VCardText class="py-2" v-if="$can(DefineAbilities.cavi_edit.action, DefineAbilities.cavi_edit.subject)">
-          <VBtn size="small" variant="tonal" color="secondary" prepend-icon="tabler-edit" block @click="isCavoInfoEditDialogVisible = true">
-            {{ $t('Button.Edit') }}
-          </VBtn>
-        </VCardText>
+        <template v-if="!props.horizontal && $can(DefineAbilities.cavi_edit.action, DefineAbilities.cavi_edit.subject)">
+          <VDivider />
+          <VCardText class="py-2">
+            <VBtn size="small" variant="tonal" color="secondary" prepend-icon="tabler-edit" block @click="isCavoInfoEditDialogVisible = true">
+              {{ $t('Button.Edit') }}
+            </VBtn>
+          </VCardText>
+        </template>
       </VCard>
     </VCol>
   </VRow>

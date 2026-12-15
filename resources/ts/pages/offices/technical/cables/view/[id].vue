@@ -157,12 +157,12 @@ onMounted(() => {
     <template v-if="cavoData">
       <VRow class="ma-0">
         <!-- Bio Panel -->
-        <VCol cols="12" md="4" lg="3" class="pa-0 pe-md-3">
-          <CavoBioPanel :cavo-data="cavoData" />
+        <VCol cols="12" class="pa-0 pb-3">
+          <CavoBioPanel :cavo-data="cavoData" horizontal />
         </VCol>
 
         <!-- Tabella Struttura -->
-        <VCol cols="12" md="8" lg="9" class="pa-0 d-flex flex-column">
+        <VCol cols="12" class="pa-0 d-flex flex-column">
           <VCard variant="outlined" class="bg-surface border-thin rounded-lg d-flex flex-column">
             <VCardText class="d-flex align-center justify-space-between flex-wrap py-3 gap-3 flex-shrink-0">
               <div class="d-flex align-center gap-2">
@@ -255,10 +255,10 @@ onMounted(() => {
               </template>
               <template #item.dimensioni="{ item }">
                 <div class="d-flex flex-column align-end">
-                  <span v-if="item.diametro > 0" class="text-caption font-weight-medium">
-                    &phi; {{ euro.format(item.diametro) }} mm
+                  <span v-if="item.diametro > 0" class="text-body-4 font-weight-medium">
+                    D. {{ euro.format(item.diametro) }} mm
                   </span>
-                  <span v-if="item.peso > 0" class="text-caption text-disabled">
+                  <span v-if="item.peso > 0" class="text-body-4 text-disabled">
                     {{ euro.format(item.peso) }} kg
                   </span>
                 </div>
@@ -267,11 +267,11 @@ onMounted(() => {
                 <div class="d-flex flex-column gap-1">
                   <div v-if="Number(item.ordinata) > 0" class="d-flex align-center gap-1">
                     <VIcon icon="tabler-gauge" size="14" class="text-disabled" />
-                    <span class="text-caption">{{ euro.format(item.ordinata) }}</span>
+                    <span class="text-body-4">{{ euro.format(item.ordinata) }}</span>
                   </div>
                   <div v-if="Number(item.elementi) > 0" class="d-flex align-center gap-1">
                     <VIcon icon="tabler-stack-2" size="14" class="text-disabled" />
-                    <span class="text-caption">{{ euro.format(item.elementi) }} el</span>
+                    <span class="text-body-4">{{ euro.format(item.elementi) }} el</span>
                   </div>
                 </div>
               </template>

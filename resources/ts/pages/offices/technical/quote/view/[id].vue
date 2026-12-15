@@ -409,7 +409,7 @@ onMounted(() => {
             <VChip size="small" color="primary" variant="tonal" class="font-weight-bold font-monospace cursor-pointer">
               <RouterLink
                 :to="{ name: 'offices-technical-quote-cable-view-id', params: { id: item.id } }"
-                class="text-white text-decoration-none"
+                class="text-primary text-decoration-none"
               >
                 {{ item.codice }}
               </RouterLink>

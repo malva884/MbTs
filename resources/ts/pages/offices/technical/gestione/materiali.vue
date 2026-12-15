@@ -342,9 +342,9 @@ const formatDate = (dateStr: string) => {
   </div>
 
   <!-- Dialog Modifica Materiale -->
-  <VDialog v-model="editDialog" max-width="800">
+  <VDialog v-model="editDialog" max-width="800" persistent>
     <DialogCloseBtn @click="close" />
-    <VCard>
+    <VCard >
       <VCardItem class="py-3">
         <template #prepend>
           <VAvatar :color="editedItem.id ? 'primary' : 'success'" variant="tonal" size="38">

@@ -292,7 +292,7 @@ onMounted(() => {
           <template #item.dimensioni="{ item }">
             <div class="d-flex flex-column align-end">
               <span v-if="item.diametro > 0" class="text-body-4 font-weight-medium">
-                &phi; {{ euro.format(item.diametro) }} mm
+                D. {{ euro.format(item.diametro) }} mm
               </span>
               <span v-if="item.peso > 0" class="text-body-4 text-disabled">
                 {{ euro.format(item.peso) }} kg

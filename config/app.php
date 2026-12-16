@@ -126,6 +126,9 @@ return [
 
     'cipher' => 'AES-256-CBC',
 
+    // pepper dedicato per il blind index HMAC-SHA256 delle email dei visitatori reception (GDPR)
+    'visitor_hash_pepper' => env('VISITOR_HASH_PEPPER'),
+
     /*
     |--------------------------------------------------------------------------
     | Maintenance Mode Driver

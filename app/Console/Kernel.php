@@ -137,6 +137,11 @@ class Kernel extends ConsoleKernel
             ->timezone('Europe/Amsterdam')
             ->hourly();
 
+        // Oscuramento dati visitatori reception dopo 6 mesi dall'ultima visita (GDPR)
+        $schedule->command('app:rp-register-anonymize')
+            ->timezone('Europe/Amsterdam')
+            ->dailyAt('02:00');
+
 
         // Preposti Check List
         $schedule->command('app:check-list')

@@ -32,6 +32,7 @@ class RpRegisterLogController extends Controller
         }
         $objs = DB::table('rp_register_logs')->select('rp_register_logs.*','users.full_name')
             ->join('users','users.id','rp_register_logs.user')
+            ->whereNull('rp_register_logs.anonimizzato_at')
             ->Where(function ($query) use ($visitatore) {
                 $query->where('rp_register_logs.nome','LIKE', '%'.$visitatore.'%');
             })
@@ -124,6 +125,14 @@ class RpRegisterLogController extends Controller
             }
             else{
 				$obj = RpRegisterLog::find($request['id']);
+                if(empty($obj))
+                    throw new \Exception('Anagrafica visitatore non trovata.');
+
+                // riattiva l'anagrafica se era stata oscurata per privacy:
+                // i campi vengono sovrascritti con i dati ridigitati dal visitatore
+                $obj->anonimizzato_at = null;
+                $obj->email_enc = null;
+                $obj->attivo = true;
 
 				DB::table('rp_register_notifications')
                     ->where('register_id', $request['id'])
@@ -132,6 +141,7 @@ class RpRegisterLogController extends Controller
 
             $obj->user = (!empty(Auth::id()) ? Auth::id():5);
             $obj->nome = ucwords(strtolower($request['nome']));
+            // il mutator ricalcola automaticamente email_hash
             $obj->email = strtolower($request['email']);
             $obj->azienda = ucwords(strtolower($request['azienda']));
             $obj->data_prevista = $request->get('data_prevista').' 07:00:00';
@@ -284,8 +294,26 @@ class RpRegisterLogController extends Controller
 
     public function searchVisitor(Request $request)
     {
+        $email = RpRegisterLog::normalizeEmail($request->email);
 
-        $obj = DB::table('rp_register_logs')->select('id','nome','azienda')->where('email',  $request->email)->first();
+        if ($email === null)
+            return response()->json(null);
+
+        // match su email in chiaro (attiva) oppure sul blind index (oscurata)
+        $obj = RpRegisterLog::select('id','nome','azienda','anonimizzato_at')
+            ->where(function ($query) use ($email) {
+                $query->where('email', $email)
+                    ->orWhere('email_hash', RpRegisterLog::emailHash($email));
+            })
+            ->orderBy('created_at', 'desc')
+            ->first();
+
+        if (empty($obj))
+            return response()->json(null);
+
+        // anagrafica oscurata: riuso l'id per la riattivazione ma non espongo i placeholder
+        if (! is_null($obj->anonimizzato_at))
+            return response()->json(['id' => $obj->id, 'anonimizzato' => true]);
 
         return response()->json($obj);
     }

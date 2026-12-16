@@ -13,11 +13,44 @@ class RpRegisterLog extends Model
 {
     use HasFactory, HasUuids;
 
+    // placeholder scritto sui campi oscurati per privacy (GDPR)
+    public const ANON_PLACEHOLDER = '***';
+
     protected $fillable = [
         'id','evento_id','cod_riferimento','cod_tessera','user','data_prevista','data_scadenza',
-        'attivo','email','nome','azienda','wifi','password_wifi','username_wifi','notifica_inviata',
-        'informativa'
+        'attivo','email','email_hash','email_enc','nome','azienda','wifi','password_wifi',
+        'username_wifi','notifica_inviata','informativa','anonimizzato_at'
     ];
+
+    protected $casts = [
+        'anonimizzato_at' => 'datetime',
+    ];
+
+    public static function normalizeEmail(?string $email): ?string
+    {
+        if ($email === null)
+            return null;
+
+        $normalized = strtolower(trim($email));
+
+        return $normalized === '' ? null : $normalized;
+    }
+
+    // blind index HMAC-SHA256 con pepper dedicato (VISITOR_HASH_PEPPER), non la APP_KEY
+    public static function emailHash(string $email): string
+    {
+        return hash_hmac('sha256', $email, (string) config('app.visitor_hash_pepper'));
+    }
+
+    // ad ogni assegnazione di un'email valida mantiene allineato il blind index
+    public function setEmailAttribute($value): void
+    {
+        $this->attributes['email'] = $value;
+
+        $normalized = static::normalizeEmail($value);
+        if ($normalized !== null && $normalized !== self::ANON_PLACEHOLDER)
+            $this->attributes['email_hash'] = static::emailHash($normalized);
+    }
 
     public static function create($request)
     {

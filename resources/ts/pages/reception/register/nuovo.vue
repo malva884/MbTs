@@ -363,6 +363,11 @@ const searchVisitor = async () => {
     return
 
   registerItem.value.id = resultData.value.id
+
+  // anagrafica oscurata per privacy: riuso l'id ma nome/azienda vanno ridigitati
+  if (resultData.value.anonimizzato)
+    return
+
   registerItem.value.nome = resultData.value.nome
   registerItem.value.azienda = resultData.value.azienda
 }

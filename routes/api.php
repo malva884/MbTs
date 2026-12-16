@@ -167,6 +167,12 @@ Route::group(['prefix' => 'job-logs', 'middleware' => ['auth:sanctum']], functio
 Route::group(['prefix' => 'users'], function () {
     Route::get('version', [UserController::class, 'getVersion'])
         ->withoutMiddleware('throttle')
+        // Endpoint stateless: il polling del frontend non deve rinnovare la sessione
+        // né aggiornare last_activity, altrimenti la sessione non scade mai.
+        ->withoutMiddleware([
+            \Illuminate\Session\Middleware\StartSession::class,
+            \App\Http\Middleware\CheckSessionLifetime::class,
+        ])
         ->middleware('throttle:version');
 });
 

@@ -22,6 +22,10 @@ export function useVersionCheck() {
   }
 
   const checkVersion = async () => {
+    // Nessun utente autenticato: niente polling (login page o post-logout)
+    if (!useCookie('accessToken').value)
+      return
+
     try {
       const { data: versionData, error } = await useApi<{ version: string }>('/users/version')
 

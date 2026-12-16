@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Jobs\CredenzialiWifi;
 use App\Print\TemplateZpl;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -48,9 +47,9 @@ class RpRegisterActivity extends Model
         if($request->entrata == true){
             // funziona che invia le notifiche di arrivo del visitatore a gli utenti interni
             RpRegisterLog::inviaNotifica($registerLog->id);
-            // se ha richiesto credenziali wifi avvio la funzione di creazione
+            // al primo accesso del giorno crea il record wifi e accoda la creazione sul WLC
             if($registerLog->wifi)
-                Dispatch(new CredenzialiWifi(null,$registerLog->id));
+                RegistroAccountWifi::create($registerLog->nome, $registerLog->email, $registerLog->username_wifi, $registerLog->password_wifi, $registerLog->azienda, $registerLog->user, $registerLog->id);
         }
 
         if($request->entrata == true && $registerLog->cod_riferimento == $request->cod_tessera){

@@ -53,41 +53,37 @@ class CredenzialiWifi implements ShouldQueue
                 throw new \Exception("Login failed.");
             }
 
+            // se l'utente esiste già sul WLC rinnovo password e lifetime, altrimenti lo creo
             $checkUser = $this->checkUser($ssh, $obj->username);
 
-            if(!$checkUser){
-                $startDate = Carbon::now();
-                //$endDate = Carbon::createFromFormat('Y-m-d H:i:s', $obj->data_fine.' 20:00:00');
-				$endDate = Carbon::createFromFormat('Y-m-d H:i:s', date('Y-m-d').' 20:00:00');
-                $days = $startDate->diff($endDate);
+            $startDate = Carbon::now();
+            $endDate = Carbon::createFromFormat('Y-m-d H:i:s', date('Y-m-d').' 22:00:00');
+            $days = $startDate->diff($endDate);
 
-                //$anni = $days->format('%y');
-				$anni = 0;
-                //$mesi = $days->format('%m');
-				$mesi = 0;
-                //$giorni = $days->format('%d');
-				$giorni = 0;
-                $ore = $days->format('%h');
-                $minuti = 0;
-				
+            $anni = 0;
+            $mesi = 0;
+            $giorni = 0;
+            $ore = $days->format('%h');
+            $minuti = 0;
 
-                //$azienda = "description {$minuti}\n";
-                //$final = "type network-user description $obj->azienda guest-user max-login-limit 0 lifetime year ".$anni." month ".$mesi." day ".$giorni." hour ".$ore." minute ".$minuti." second 0\n";
-                $ssh->read('itl-s-wlc-cl#');
-                $ssh->write("configure terminal\n");
-                $ssh->read('itl-s-wlc-cl(config)#');
-                $ssh->write("user-name ".$obj->username."\n");
-                $ssh->read('itl-s-wlc-cl(config)#');
-                $ssh->write("description Esterno\n");
-                $ssh->read('itl-s-wlc-cl(config)#');
-                $ssh->write("password 0 ".$obj->password."\n");
-                $ssh->read('itl-s-wlc-cl(config)#');
-                $ssh->write("type network-user description Esterno guest-user max-login-limit 0 lifetime year ".$anni." month ".$mesi." day ".$giorni." hour ".$ore." minute ".$minuti." second 0\n");
-                $ssh->read('itl-s-wlc-cl(config)#');
-                $ssh->write("exit\n");
-            }
+            $ssh->read('itl-s-wlc-cl#');
+            $ssh->write("configure terminal\n");
+            $ssh->read('itl-s-wlc-cl(config)#');
+            $ssh->write("user-name ".$obj->username."\n");
+            $ssh->read('itl-s-wlc-cl(config)#');
+            $ssh->write("description Esterno\n");
+            $ssh->read('itl-s-wlc-cl(config)#');
+            $ssh->write("password 0 ".$obj->password."\n");
+            $ssh->read('itl-s-wlc-cl(config)#');
+            $ssh->write("type network-user description Esterno guest-user max-login-limit 0 lifetime year ".$anni." month ".$mesi." day ".$giorni." hour ".$ore." minute ".$minuti." second 0\n");
+            $ssh->read('itl-s-wlc-cl(config)#');
+            $ssh->write("exit\n");
 
-			Log::info('Ok Wifi ');
+            // segna l'account come creato sul WLC
+            $obj->stato = true;
+            $obj->save();
+
+			Log::info($checkUser ? 'Wifi rinnovato ' : 'Ok Wifi ');
         } catch (\Exception $e) {
 			Log::info('Error Wifi ');
 		/*	Log::info('OPS... Wifi Error ');

@@ -42,6 +42,24 @@ class RpRegisterLog extends Model
         return hash_hmac('sha256', $email, (string) config('app.visitor_hash_pepper'));
     }
 
+    // genera credenziali wifi univoche (solo lettere e numeri) se non già presenti
+    public function generaCredenzialiWifi(): void
+    {
+        if(empty($this->username_wifi)){
+            do {
+                $username = strtolower(Str::random(10));
+            } while (
+                RpRegisterLog::where('username_wifi', $username)->exists()
+                || RegistroAccountWifi::where('username', $username)->exists()
+            );
+
+            $this->username_wifi = $username;
+        }
+
+        if(empty($this->password_wifi))
+            $this->password_wifi = Str::password(8, true, true, false, false);
+    }
+
     // ad ogni assegnazione di un'email valida mantiene allineato il blind index
     public function setEmailAttribute($value): void
     {
@@ -60,16 +78,10 @@ class RpRegisterLog extends Model
         $obj->data_scadenza = $request->get('data_scadenza').' 23:59:59';
         $obj->wifi = ($request['wifi'] == 'true' ? true:false );
         $obj->informativa = ($request['informativa'] == 'true' ? true:false );
-        if($obj->wifi){
-            $username = explode("@", $obj->email);
-            $obj->username_wifi = $username[0];
-            $obj->password_wifi = Str::password(8, true, true, false, false);
-        }
+        if($obj->wifi)
+            $obj->generaCredenzialiWifi();
 
         $obj->save();
-
-        if($obj->wifi)
-            RegistroAccountWifi::create($obj->nome, $obj->email, $obj->username_wifi, $obj->password_wifi, $obj->azienda,  $obj->data_prevista, $obj->data_scadenza, $obj->user, $obj->id);
 
     }
 

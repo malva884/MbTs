@@ -24,9 +24,18 @@ class RegistroAccountWifi extends Model
         1 =>'Crato',
     ];
 
-    public static function create($nome, $email, $username, $password, $azienda, $dataInizio, $dataFine, $user , $register_id = null)
+    public static function create($nome, $email, $username, $password, $azienda, $user , $register_id = null)
     {
+        // se esiste già un account wifi creato oggi per questo visitatore non ne creo un altro
+        $esistente = RegistroAccountWifi::where('register_id', $register_id)
+            ->whereDate('created_at', today())
+            ->orderBy('created_at', 'desc')
+            ->first();
 
+        if($esistente)
+            return $esistente;
+
+        // validità wifi: da adesso alla fine del giorno corrente
         $obj = new RegistroAccountWifi();
         $obj->nome = $nome;
         $obj->email = $email;
@@ -35,8 +44,8 @@ class RegistroAccountWifi extends Model
         $obj->username = $username;
         $obj->password = $password;
         $obj->azienda = $azienda;
-        $obj->data_inizio = $dataInizio;
-        $obj->data_fine = $dataFine;
+        $obj->data_inizio = now();
+        $obj->data_fine = now()->endOfDay();
         $obj->stato = false;
         $obj->save();
 
@@ -48,25 +57,6 @@ class RegistroAccountWifi extends Model
             $message
                 ->to($users)
                 ->subject('Richiesta Credenziala Wifi');
-        });
-        return $obj;
-    }
-
-    public static function edit($dataInizio, $dataFine, $register_id = null)
-    {
-
-        $obj = RegistroAccountWifi::where('register_id',$register_id)->orderBy('created_at','desc')->first();
-        $obj->data_inizio = $dataInizio;
-        $obj->data_fine = $dataFine;
-        $obj->stato = false;
-        $obj->save();
-
-        $users = Utility::users_notify(['richiesta_wifi']);
-        $accounts = [$obj];
-        Mail::send('emails/email_richiesta_wifi', compact('accounts'), function ($message) use ($users) {
-            $message
-                ->to($users)
-                ->subject('Richiesta Modifica Wifi');
         });
         return $obj;
     }

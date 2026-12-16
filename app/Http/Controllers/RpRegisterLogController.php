@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\RegisterNotifiche;
-use App\Models\RegistroAccountWifi;
 use App\Models\RpRegisterActivity;
 use App\Models\RpRegisterLog;
 use App\Models\RpRegisterNotification;
@@ -148,16 +147,11 @@ class RpRegisterLogController extends Controller
             $obj->data_scadenza = $request->get('data_scadenza').' 23:59:59';
             $obj->wifi = ($request['wifi'] == 'true' ? true:false );
             $obj->informativa = ($request['informativa'] == 'true' ? true:false );
-            if($obj->wifi){
-                $username = explode("@", $obj->email);
-                $obj->username_wifi = $username[0];
-                $obj->password_wifi = Str::password(8, true, true, false, false);
-            }
+            // l'account wifi viene creato al primo accesso del giorno (RpRegisterActivity::store)
+            if($obj->wifi)
+                $obj->generaCredenzialiWifi();
 
             $obj->save();
-            // se è richiesto l'account wifi creo il registo wifi i dati del visitatore.
-            if($obj->wifi)
-                RegistroAccountWifi::create($obj->nome, $obj->email, $obj->username_wifi, $obj->password_wifi, $obj->azienda,  $obj->data_prevista, $obj->data_scadenza, $obj->user, $obj->id);
 
             if(!is_array($request['user_interni']))
                 $request['user_interni'] = [$request['user_interni']];
@@ -171,7 +165,10 @@ class RpRegisterLogController extends Controller
                 $userIntero->save();
             }
 
-            if(!empty(Auth::id())){
+            // la route pubblica del totem registra subito l'accesso anche se sul browser
+            // è attiva una sessione utente; la route protetta della reception è solo
+            // una pre-registrazione e l'accesso avviene allo scan del QR
+            if(!$request->is('api/register/store') && !empty(Auth::id())){
                 // metto in coda l'inivio della notifica email al visitatore
                 RegisterNotifiche::dispatch();
                 $message = 'Messaggi.Nuovo-Visitatore-Inserito';
@@ -186,6 +183,7 @@ class RpRegisterLogController extends Controller
                 RpRegisterActivity::store($request);
             }
         }catch (\Exception $e){
+            Log::error('Errore salvataggio visitatore: '.$e->getMessage(), ['exception' => $e]);
             $message = 'Messaggi.Errore-Salvataggio';
             $color = 'error';
 
@@ -206,23 +204,12 @@ class RpRegisterLogController extends Controller
         if( $obj->data_prevista != $request['data_prevista'].' 07:00:00' || $obj->data_scadenza != $request['data_scadenza'].' 23:59:59'){
             $obj->data_prevista = $request['data_prevista'].' 07:00:00';
             $obj->data_scadenza = $request['data_scadenza'].' 23:59:59';
+        }
 
-            if($request->wifi == 'true' && $obj->wifi == 1)
-                RegistroAccountWifi::edit($obj->data_prevista, $obj->data_scadenza, $obj->id);
-            elseif($request->wifi == 'true' && $obj->wifi == 0){
-                $username = explode("@", $obj->email);
-                $obj->username_wifi = $username[0];
-                $obj->password_wifi = Str::password(8, true, true, false, false);
-                $obj->wifi = true;
-                RegistroAccountWifi::create($obj->nome, $obj->email, $obj->username_wifi, $obj->password_wifi, $obj->azienda,  $obj->data_prevista, $obj->data_scadenza, $obj->user, $obj->id);
-
-            }
-        }elseif($request->wifi == 'true' && $obj->wifi == 0){
-            $username = explode("@", $obj->email);
-            $obj->username_wifi = $username[0];
-            $obj->password_wifi = Str::password(8, true, true, false, false);
+        // il wifi viene attivato al primo accesso del visitatore
+        if($request->wifi == 'true' && !$obj->wifi){
             $obj->wifi = true;
-            RegistroAccountWifi::create($obj->nome, $obj->email, $obj->username_wifi, $obj->password_wifi, $obj->azienda,  $obj->data_prevista, $obj->data_scadenza, $obj->user, $obj->id);
+            $obj->generaCredenzialiWifi();
         }
 
         $obj->save();

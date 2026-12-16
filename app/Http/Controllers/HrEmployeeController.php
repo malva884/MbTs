@@ -81,67 +81,103 @@ class HrEmployeeController extends Controller
                 ->get();
 
             $importedCount = 0;
+            $skippedCount = 0;
+
+            $parseDate = function ($v) {
+                if (empty($v) || $v === '0000-00-00') {
+                    return null;
+                }
+                try {
+                    return Carbon::parse($v)->toDateString();
+                } catch (\Throwable) {
+                    return null;
+                }
+            };
 
             foreach ($ems as $em) {
-                Log::info('Import dipendente: ' . $em->nome . ' ' . $em->cognome . ' (matricola: ' . $em->matricola . ')');
-                $o = HrEmployee::where('matricola', $em->matricola)->first();
-                if (empty($o->id)) {
-                    $o = new HrEmployee();
+                $matricola = trim((string)($em->matricola ?? ''));
+
+                try {
+                    Log::info('Import dipendente: ' . ($em->nome ?? '') . ' ' . ($em->cognome ?? '') . ' (matricola: ' . $matricola . ')');
+
+                    if ($matricola === '') {
+                        Log::warning('Import saltato, matricola mancante: ' . ($em->nome ?? '') . ' ' . ($em->cognome ?? ''));
+                        $skippedCount++;
+                        continue;
+                    }
+
+                    $o = HrEmployee::where('matricola', $matricola)->first();
+                    if (empty($o->id)) {
+                        $o = new HrEmployee();
+                    }
+
+                    $r = HrDepartment::where('reparto', $em->department)->first();
+                    if (empty($r->id)) {
+                        $r = new HrDepartment();
+                        $r->Reparto = $em->department;
+                        $r->save();
+                    }
+
+                    $c = HrCostCenter::where('valore', $em->centro)->first();
+                    if (empty($c->id)) {
+                        $c = new HrCostCenter();
+                        $c->centro_di_costo = ucwords(str_replace("_", " ", $em->centro));
+                        $c->valore = $em->centro;
+                        $c->disattivo = false;
+                        $c->save();
+                    }
+
+                    $nome = trim((string)($em->nome ?? '')) ?: 'N/D';
+                    $cognome = trim((string)($em->cognome ?? '')) ?: 'N/D';
+
+                    $o->nome = $nome;
+                    $o->cognome = $cognome;
+                    $o->nome_completo = $nome . ' ' . $cognome;
+                    $o->matricola = $matricola;
+                    $o->sesso = null;
+                    $o->email = $em->email;
+                    $o->data_assunzione = $parseDate($em->data_assunzione ?? null);
+                    $o->data_nascita = $parseDate($em->data_nasciata ?? null);
+                    $o->tel = $em->tel !== null ? substr((string)$em->tel, 0, 30) : null;
+                    $o->tel_az = $em->tel_az !== null ? substr((string)$em->tel_az, 0, 30) : null;
+                    $o->valutatore = !empty($em->valutatore);
+                    $o->dimesso = !empty($em->resigned);
+                    $o->path_drive = $em->path_drive;
+                    $o->reparto_id = $r->id;
+                    $o->centro_id = $c->id;
+                    $o->numero_anni_visita_medica = 4;
+                    $o->company_id = 'metallurgica';
+                    $o->save();
+
+                    // Sincronizzazione con il progetto Dipendenti
+                    $this->syncToDipendentiProject($o);
+
+                    // Sincronizzazione vecchio portale in coda
+                    dispatch(new EmployeeSyncPortal($o->id));
+
+                    // Importazione formazioni obbligatorie e professionali dal vecchio gestionale
+                    $this->importMandatoryTrainings($o);
+                    $this->importProfessionalTrainings($o);
+
+                    $importedCount++;
+                    Log::info('Dipendente importato correttamente: ' . $matricola);
+                } catch (\Exception $e) {
+                    $skippedCount++;
+                    Log::error('Errore importazione dipendente ' . ($matricola ?: '?') . ': ' . $e->getMessage());
+                    continue;
                 }
+            }
 
-                $r = HrDepartment::where('reparto', $em->department)->first();
-                if (empty($r->id)) {
-                    $r = new HrDepartment();
-                    $r->Reparto = $em->department;
-                    $r->save();
-                }
-
-                $c = HrCostCenter::where('valore', $em->centro)->first();
-                if (empty($c->id)) {
-                    $c = new HrCostCenter();
-                    $c->centro_di_costo = ucwords(str_replace("_", " ", $em->centro));
-                    $c->valore = $em->centro;
-                    $c->disattivo = false;
-                    $c->save();
-                }
-
-                $o->nome = $em->nome;
-                $o->cognome = $em->cognome;
-                $o->nome_completo = $em->nome . ' ' . $em->cognome;
-                $o->matricola = $em->matricola;
-                $o->sesso = '';
-                $o->email = $em->email;
-                $o->data_assunzione = $em->data_assunzione;
-                $o->data_nascita = $em->data_nasciata;
-                $o->tel = $em->tel;
-                $o->tel_az = $em->tel_az;
-                $o->valutatore = !empty($em->valutatore);
-                $o->dimesso = !empty($em->resigned);
-                $o->path_drive = $em->path_drive;
-                $o->reparto_id = $r->id;
-                $o->centro_id = $c->id;
-                $o->numero_anni_visita_medica = 4;
-                $o->company_id = 'metallurgica';
-                $o->save();
-
-                // Sincronizzazione con il progetto Dipendenti
-                $this->syncToDipendentiProject($o);
-
-                // Sincronizzazione vecchio portale in coda
-                dispatch(new EmployeeSyncPortal($o->id));
-
-                // Importazione formazioni obbligatorie e professionali dal vecchio gestionale
-                $this->importMandatoryTrainings($o);
-                $this->importProfessionalTrainings($o);
-
-                $importedCount++;
-                Log::info('Dipendente importato correttamente: ' . $em->matricola);
+            $message = "Importazione completata. Importati/Aggiornati $importedCount dipendenti.";
+            if ($skippedCount > 0) {
+                $message .= " Saltati $skippedCount record (vedi log per dettagli).";
             }
 
             return response()->json([
                 'success' => true,
-                'message' => "Importazione completata con successo. Importati/Aggiornati $importedCount dipendenti.",
-                'color' => 'success'
+                'message' => $message,
+                'color' => $skippedCount > 0 ? 'warning' : 'success',
+                'skipped' => $skippedCount
             ]);
         } catch (\Exception $e) {
             Log::error('Errore durante importazione dipendenti: ' . $e->getMessage());
@@ -350,6 +386,7 @@ class HrEmployeeController extends Controller
             }
             $obj->sesso = $request->sesso;
 
+            $wasDimesso = $obj->dimesso;
             $obj->dimesso = !empty($request->dimesso);
             $obj->valutatore = !empty($request->valutatore);
             $obj->company_id = $request->company_id;
@@ -376,8 +413,8 @@ class HrEmployeeController extends Controller
             $employeeExistsInDipendenti = $existingDipEmployee !== null;
 
             // Sincronizzazione con il progetto Dipendenti: aggiorna Employee + User nel DB Dipendenti
-            // Solo se force_sync è true o il dipendente non esiste
-            if ($request->get('force_sync') || !$employeeExistsInDipendenti) {
+            // Solo se force_sync è true, o il dipendente non esiste, o lo stato dimesso è cambiato
+            if ($request->get('force_sync') || !$employeeExistsInDipendenti || ($wasDimesso !== $obj->dimesso)) {
                 $this->syncToDipendentiProject($obj);
             }
 
@@ -692,6 +729,12 @@ class HrEmployeeController extends Controller
             // stale/idle connection timeouts (SQLSTATE[HY000] [2002]).
             DB::connection('mysql_dipendenti')->reconnect();
 
+            // Se il dipendente risulta dimesso, propaga la disattivazione alla Bacheca
+            if ($employee->dimesso) {
+                $this->syncDimissioniToDipendentiProject($employee);
+                return;
+            }
+
             // Recupera la lavorazione dal reparto del dipendente
             $lavorazione = null;
             $departmentId = null;
@@ -722,8 +765,7 @@ class HrEmployeeController extends Controller
             // Cerca un dipendente esistente nel DB Dipendenti tramite la matricola
             $dipEmployee = DipEmployee::where('employee_id', $employee->matricola)->first();
 
-            // Cerca un utente esistente nel DB Dipendenti tramite email
-            $dipUser = DipUser::where('email', $employee->email)->first();
+            $cleanEmail = !empty(trim($employee->email ?? '')) ? trim($employee->email) : null;
 
             if (!$dipEmployee) {
                 // --- CREAZIONE DIPENDENTE ---
@@ -731,34 +773,60 @@ class HrEmployeeController extends Controller
                 $dipEmployee->name = $employee->nome;
                 $dipEmployee->cognome = $employee->cognome;
                 $dipEmployee->employee_id = $employee->matricola;
-                $dipEmployee->email = $employee->email;
+                $dipEmployee->email = $cleanEmail;
                 $dipEmployee->phone = $employee->tel;
                 $dipEmployee->date_of_birth = $employee->data_nascita;
                 $dipEmployee->hire_date = $employee->data_assunzione;
                 $dipEmployee->company_id = $this->mapCompanyId($employee->company_id);
                 $dipEmployee->processing = $lavorazione;
                 $dipEmployee->department_id = $departmentId;
+                $dipEmployee->deleted = false;
                 $dipEmployee->save();
             } else {
                 // --- AGGIORNAMENTO DIPENDENTE ---
                 $dipEmployee->name = $employee->nome;
                 $dipEmployee->cognome = $employee->cognome;
                 $dipEmployee->employee_id = $employee->matricola;
-                $dipEmployee->email = $employee->email;
+                $dipEmployee->email = $cleanEmail;
                 $dipEmployee->phone = $employee->tel;
                 $dipEmployee->date_of_birth = $employee->data_nascita;
                 $dipEmployee->hire_date = $employee->data_assunzione;
                 $dipEmployee->company_id = $this->mapCompanyId($employee->company_id);
                 $dipEmployee->processing = $lavorazione;
                 $dipEmployee->department_id = $departmentId;
+                $dipEmployee->deleted = false;
                 $dipEmployee->save();
+            }
+
+            // Ricerca sicura dell'utente correlato nel DB Dipendenti:
+            // 1. Cerca per user_id già collegato al dipendente
+            $dipUser = null;
+            if (!empty($dipEmployee->user_id)) {
+                $dipUser = DipUser::find($dipEmployee->user_id);
+            }
+
+            // 2. Se non trovato, cerca per employee_id su DipUser
+            if (!$dipUser && !empty($dipEmployee->id)) {
+                $dipUser = DipUser::where('employee_id', $dipEmployee->id)->first();
+            }
+
+            // 3. Se non trovato e l'email è presente, cerca per email solo se l'utente non appartiene già a un altro dipendente
+            if (!$dipUser && !empty($cleanEmail)) {
+                $candidateUser = DipUser::where('email', $cleanEmail)->first();
+                if ($candidateUser && (empty($candidateUser->employee_id) || $candidateUser->employee_id == $dipEmployee->id)) {
+                    $dipUser = $candidateUser;
+                }
             }
 
             // Gestione utente
             if (!$dipUser) {
                 // --- CREAZIONE UTENTE ---
                 // Genera username univoco (nome.cognome)
-                $baseUsername = strtolower(preg_replace('/\s+/', '', Str::ascii($employee->nome . '.' . $employee->cognome)));
+                $baseUsername = strtolower(preg_replace('/[^a-zA-Z0-9._-]/', '', Str::ascii(trim($employee->nome) . '.' . trim($employee->cognome))));
+                if (empty($baseUsername) || $baseUsername === '.') {
+                    $baseUsername = 'user.' . trim($employee->matricola);
+                }
+
                 $username = $baseUsername;
                 $counter = 1;
                 while (DipUser::where('username', $username)->exists()) {
@@ -769,17 +837,29 @@ class HrEmployeeController extends Controller
                 $dipUser = new DipUser();
                 $dipUser->nome = $employee->nome;
                 $dipUser->cognome = $employee->cognome;
-                $dipUser->email = $employee->email;
+                $dipUser->email = $cleanEmail;
                 $dipUser->username = $username;
                 $dipUser->password = Hash::make('22' . $employee->matricola);
                 $dipUser->role = [DipUser::ROLE_EMPLOYEE];
                 $dipUser->password_reset_required = true;
+                $dipUser->employee_id = $dipEmployee->id;
+                $dipUser->disabled = false;
                 $dipUser->save();
             } else {
                 // --- AGGIORNAMENTO UTENTE ---
                 $dipUser->nome = $employee->nome;
                 $dipUser->cognome = $employee->cognome;
-                $dipUser->email = $employee->email;
+                $dipUser->email = $cleanEmail;
+                if ($dipUser->employee_id != $dipEmployee->id) {
+                    $dipUser->employee_id = $dipEmployee->id;
+                }
+                // Se l'utente era stato disattivato per dimissioni (ruolo vuoto), ripristina il ruolo dipendente e resetta password
+                if (empty($dipUser->role) || !in_array(DipUser::ROLE_EMPLOYEE, (array)$dipUser->role)) {
+                    $dipUser->role = [DipUser::ROLE_EMPLOYEE];
+                    $dipUser->password = Hash::make('22' . $employee->matricola);
+                    $dipUser->password_reset_required = true;
+                    $dipUser->disabled = false;
+                }
                 $dipUser->save();
             }
 
@@ -788,12 +868,59 @@ class HrEmployeeController extends Controller
                 $dipEmployee->user_id = $dipUser->id;
                 $dipEmployee->save();
             }
-            if ($dipUser->employee_id != $dipEmployee->id) {
-                $dipUser->employee_id = $dipEmployee->id;
-                $dipUser->save();
-            }
         } catch (\Exception $e) {
             Log::error("Errore sincronizzazione progetto Dipendenti per matricola {$employee->matricola}: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Propaga le dimissioni del dipendente alla Bacheca (mysql_dipendenti):
+     * disattiva l'account utente (svuota ruoli, invalida password, elimina token API)
+     * e rimuove il dipendente da squadre emergenza.
+     */
+    private function syncDimissioniToDipendentiProject(HrEmployee $employee): void
+    {
+        try {
+            DB::connection('mysql_dipendenti')->reconnect();
+
+            $dipEmployee = DipEmployee::where('employee_id', $employee->matricola)->first();
+            $dipUser = null;
+
+            if ($dipEmployee && !empty($dipEmployee->user_id)) {
+                $dipUser = DipUser::find($dipEmployee->user_id);
+            }
+
+            if (!$dipUser && $dipEmployee) {
+                $dipUser = DipUser::where('employee_id', $dipEmployee->id)->first();
+            }
+
+            if (!$dipUser && !empty($employee->email)) {
+                $dipUser = DipUser::where('email', trim($employee->email))->first();
+            }
+
+            if ($dipUser) {
+                $dipUser->role = [];
+                $dipUser->password = Hash::make(Str::random(60));
+                $dipUser->remember_token = null;
+                $dipUser->disabled = true;
+                $dipUser->save();
+
+                DB::connection('mysql_dipendenti')
+                    ->table('personal_access_tokens')
+                    ->where('tokenable_id', $dipUser->id)
+                    ->delete();
+
+                Log::info("Account Bacheca disattivato per dimissioni: matricola {$employee->matricola} (user_id: {$dipUser->id})");
+            }
+
+            if ($dipEmployee) {
+                $dipEmployee->squadra_emergenze = null;
+                $dipEmployee->emergency_team_member_id = null;
+                $dipEmployee->deleted = true;
+                $dipEmployee->save();
+            }
+        } catch (\Exception $e) {
+            Log::error("Errore disattivazione account Bacheca per dimissioni matricola {$employee->matricola}: " . $e->getMessage());
         }
     }
 
@@ -963,8 +1090,11 @@ class HrEmployeeController extends Controller
 
         RevokeEmployeeAccesses::dispatch($id);
 
+        // Disattiva account e revoca accessi nel progetto Dipendenti (Bacheca)
+        $this->syncDimissioniToDipendentiProject($employee);
+
         return response()->json([
-            'message' => 'Dimissioni registrate con successo. La revoca degli accessi Google Drive è in corso in background.',
+            'message' => 'Dimissioni registrate con successo. La revoca degli accessi Google Drive è in corso in background e l\'account Bacheca è stato disattivato.',
             'pending_accesses' => $accessCount,
         ]);
     }

@@ -29,6 +29,7 @@ class DipEmployee extends Model
         'processing',
         'department_id',
         'user_id',
+        'deleted',
     ];
 
     public function user()

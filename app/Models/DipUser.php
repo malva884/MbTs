@@ -34,6 +34,7 @@ class DipUser extends Authenticatable
     protected $casts = [
         'email_verified_at' => 'datetime',
         'role' => 'array',
+        'disabled' => 'boolean',
     ];
 
     public function employee()

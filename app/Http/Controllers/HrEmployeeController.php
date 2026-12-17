@@ -744,6 +744,9 @@ class HrEmployeeController extends Controller
                 if ($department) {
                     $lavorazione = $this->mapLavorazione($department->lavorazione);
 
+                    // Override da sigla reparto: Ofc → Ottico, Cc → Rame
+                    $lavorazione = $this->mapLavorazioneFromReparto($department->reparto) ?? $lavorazione;
+
                     // Recupera o crea il department nel database Dipendenti
                     // Cerca prima per department_name per evitare duplicati
                     $dipDepartment = DipDepartment::where('department_name', $department->reparto)->first();
@@ -954,6 +957,25 @@ class HrEmployeeController extends Controller
         ];
 
         return $map[$lavorazione] ?? null;
+    }
+
+    /**
+     * Ricava la lavorazione dalla sigla contenuta nel nome reparto.
+     * Ofc → Ottico (1), Cc → Rame (2), altrimenti null.
+     */
+    private function mapLavorazioneFromReparto(?string $reparto): ?int
+    {
+        $r = strtoupper((string) $reparto);
+
+        if (preg_match('/\bOFC\b/', $r)) {
+            return 1;
+        }
+
+        if (preg_match('/\bC\.?C\.?\b/', $r)) {
+            return 2;
+        }
+
+        return null;
     }
 
     public function report(Request $request)
